@@ -41,7 +41,10 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
   private Keycloak getKeycloakClient() {
     try {
       // Configure Jackson ObjectMapper to ignore unknown properties (version
-      // compatibility)
+      // compatibility).
+      // This stays on Jackson 2 (com.fasterxml.jackson) on purpose: the Keycloak admin client
+      // and RESTEasy's ResteasyJackson2Provider only work with a Jackson 2 ObjectMapper.
+      // The rest of the gateway uses Spring Boot's Jackson 3 mapper.
       ObjectMapper objectMapper = new ObjectMapper();
       objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
       objectMapper.configure(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES, false);

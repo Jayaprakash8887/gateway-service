@@ -1,9 +1,9 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.5.6'
+	id 'org.springframework.boot' version '4.0.10'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'jacoco'
-	id 'org.sonarqube' version '6.3.1.5724'
+	id 'org.sonarqube' version '7.6.0.18749'
 	id 'com.diffplug.spotless' version '6.25.0'
 }
 
@@ -22,19 +22,21 @@ repositories {
 }
 
 ext {
-	// 2025.0.0 brings Spring Cloud Gateway 4.3.0, which has CVE-2025-41243. Fixed from 4.3.1.
-	set('springCloudVersion', "2025.0.3")
+	// 2025.1.x is the Spring Cloud line for Spring Boot 4.0. It brings Spring Cloud Gateway 5.0.x.
+	set('springCloudVersion', "2025.1.5")
 }
 
 dependencies {
 	implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	// Boot 4 moved the WebClient.Builder bean (used by WebClientConfig) into its own starter.
+	implementation 'org.springframework.boot:spring-boot-starter-webclient'
 	implementation 'com.auth0:java-jwt:4.4.0'
 	implementation 'com.auth0:jwks-rsa:0.22.1'
 
 	// Database dependencies
 	implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
-	implementation 'org.postgresql:r2dbc-postgresql:1.0.5.RELEASE'
+	implementation 'org.postgresql:r2dbc-postgresql'
 	implementation 'org.postgresql:postgresql'
 	implementation 'io.r2dbc:r2dbc-spi'
 
@@ -45,7 +47,9 @@ dependencies {
 	implementation 'jakarta.ws.rs:jakarta.ws.rs-api:3.1.0'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'io.projectreactor:reactor-test:3.8.1'
+	// @AutoConfigureWebTestClient and WebTestClient live in their own test starter in Boot 4.
+	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
+	testImplementation 'io.projectreactor:reactor-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
