@@ -2,10 +2,23 @@
 
 A Spring Boot Gateway service built with Spring Cloud Gateway for routing and API management.
 
+Main versions:
+
+- Spring Boot 4.0 (Spring Framework 7)
+- Spring Cloud 2025.1, with Spring Cloud Gateway 5.0 (WebFlux server)
+- Jackson 3 for the gateway's own JSON. It keeps Jackson 2's defaults
+  (`spring.jackson.use-jackson2-defaults: true`), so the JSON output is the same as before.
+- The Keycloak admin client still uses Jackson 2. It needs it, so `KeycloakAdminServiceImpl` keeps a
+  Jackson 2 `ObjectMapper`.
+- Gradle 9 (wrapper 9.9.3), JUnit 6
+
+Gateway settings live under `spring.cloud.gateway.server.webflux.*` (routes, CORS). The old
+`spring.cloud.gateway.*` names no longer work in Gateway 5.0.
+
 ## Prerequisites
 
 - Java 21
-- Gradle (or use the included Gradle wrapper)
+- Gradle 9 (or use the included Gradle wrapper)
 - Docker (for containerized deployment)
 
 ## Local Development
