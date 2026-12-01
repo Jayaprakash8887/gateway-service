@@ -15,6 +15,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Service
 public class DatabasePermissionLoaderServiceImpl implements DatabasePermissionLoaderService {
@@ -35,9 +36,8 @@ public class DatabasePermissionLoaderServiceImpl implements DatabasePermissionLo
   public Mono<Void> loadPermissionsFromDatabase() {
     logger.info("Loading permissions from database...");
 
-    return permissionRepository
-        .findAllOrdered()
-        .collectList()
+    return Mono.fromCallable(permissionRepository::findAllOrdered)
+        .subscribeOn(Schedulers.boundedElastic())
         .doOnSuccess(
             permissions -> {
               if (permissions.isEmpty()) {
@@ -101,9 +101,8 @@ public class DatabasePermissionLoaderServiceImpl implements DatabasePermissionLo
   public Mono<Void> reloadPermissions() {
     logger.info("Manually reloading permissions from database...");
 
-    return permissionRepository
-        .findAllOrdered()
-        .collectList()
+    return Mono.fromCallable(permissionRepository::findAllOrdered)
+        .subscribeOn(Schedulers.boundedElastic())
         .doOnSuccess(
             permissions -> {
               if (permissions.isEmpty()) {

@@ -5,11 +5,16 @@ spring:
   application:
     name: gateway-service
 
-  # Database Configuration
-  r2dbc:
-    url: ${DATABASE_URL:r2dbc:postgresql://localhost:5432/admin_service}
+  # Database: the api_permissions table, read with plain JDBC at startup and on the permission sync.
+  # DATABASE_URL may be jdbc:postgresql://... or the older r2dbc:postgresql://... form (see DataSourceConfig).
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/admin_service}
     username: ${DATABASE_USERNAME:opensrp}
     password: ${DATABASE_PASSWORD:opensrp123}
+    hikari:
+      # Two reads now and then: a small pool that holds no idle connection.
+      maximum-pool-size: 2
+      minimum-idle: 0
   
   cloud:
     gateway:

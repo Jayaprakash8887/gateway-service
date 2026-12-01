@@ -18,7 +18,6 @@ import org.mdl.smartcare.gateway.service.KeycloakAdminService;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,7 +59,7 @@ class PermissionSyncServiceImplTest {
   @Test
   void testSyncPermissionsToKeycloak_WhenPermissionsExist_ShouldSyncSuccessfully() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.fromIterable(mockPermissions));
+    when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
     PermissionConfig.PermissionRule rule1 = new PermissionConfig.PermissionRule();
     rule1.setMethod("GET");
@@ -99,7 +98,7 @@ class PermissionSyncServiceImplTest {
   @Test
   void testSyncPermissionsToKeycloak_WhenNoPermissions_ShouldReturnEmptyResult() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.empty());
+    when(permissionRepository.findAllOrdered()).thenReturn(List.of());
 
     // Act & Assert
     StepVerifier.create(permissionSyncService.syncPermissionsToKeycloak())
@@ -119,7 +118,7 @@ class PermissionSyncServiceImplTest {
   @Test
   void testSyncPermissionsToKeycloak_WhenKeycloakSyncFails_ShouldHandleError() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.fromIterable(mockPermissions));
+    when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
     java.util.Map<String, List<PermissionConfig.PermissionRule>> mappings =
         new java.util.HashMap<>();

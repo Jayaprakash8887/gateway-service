@@ -17,9 +17,9 @@ The gateway service now loads permission configurations from a PostgreSQL databa
 ### Components Added
 
 1. **`ApiPermission.java`** - Entity representing database table
-2. **`ApiPermissionRepository.java`** - R2DBC reactive repository
+2. **`ApiPermissionRepository.java`** - reads the table with plain JDBC (Spring's `JdbcClient`)
 3. **`DatabasePermissionLoader.java`** - Service to load permissions on startup
-4. **Database configuration** - R2DBC connection settings
+4. **Database configuration** - JDBC connection settings (`spring.datasource.*`, `DataSourceConfig`)
 
 ---
 
@@ -58,15 +58,22 @@ The database connection is configured in `application.yml`:
 
 ```yaml
 spring:
-r2dbc:
-	url: ${DATABASE_URL:r2dbc:postgresql://localhost:5432/admin_service}
-	username: ${DATABASE_USERNAME:opensrp}
-	password: ${DATABASE_PASSWORD:opensrp123}
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/admin_service}
+    username: ${DATABASE_USERNAME:opensrp}
+    password: ${DATABASE_PASSWORD:opensrp123}
 ```
+
+`DATABASE_URL` may be a JDBC URL (`jdbc:postgresql://...`) or the older R2DBC form
+(`r2dbc:postgresql://...`), which the deploy scripts still set. `DataSourceConfig` turns the R2DBC
+form into the JDBC form.
+
+The gateway reads the table only at startup and on the permission sync, so plain (blocking) JDBC is
+enough. The read runs on a worker thread, not on the WebFlux event loop.
 
 **Environment Variables:**
 ```bash
-DATABASE_URL=r2dbc:postgresql://localhost:5432/admin_service
+DATABASE_URL=jdbc:postgresql://localhost:5432/admin_service
 DATABASE_USERNAME=opensrp
 DATABASE_PASSWORD=opensrp123
 ```
@@ -112,7 +119,7 @@ ORDER BY permission_name, http_method;
 ./gradlew bootRun
 
 # Or with environment variables
-DATABASE_URL=r2dbc:postgresql://localhost:5432/admin_service \
+DATABASE_URL=jdbc:postgresql://localhost:5432/admin_service \
 DATABASE_USERNAME=opensrp \
 DATABASE_PASSWORD=opensrp123 \
 ./gradlew bootRun
@@ -125,7 +132,7 @@ DATABASE_PASSWORD=opensrp123 \
 ### Startup Flow
 
 1. **Application starts** → `GatewayServiceApplication.main()`
-2. **Spring Boot initializes** → R2DBC connection established
+2. **Spring Boot initializes** → the JDBC pool is set up (it connects on the first read)
 3. **`ApplicationReadyEvent` fired** → `DatabasePermissionLoader.loadPermissionsFromDatabase()`
 4. **Permissions loaded** → Converted to `PermissionConfig` format
 5. **Authorization active** → `AuthorizationService` uses loaded permissions

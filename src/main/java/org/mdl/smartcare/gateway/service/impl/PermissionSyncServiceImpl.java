@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Service
 public class PermissionSyncServiceImpl implements PermissionSyncService {
@@ -33,9 +34,8 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
   public Mono<SyncResponse> syncPermissionsToKeycloak() {
     logger.info("Starting permission sync from database to Keycloak and Gateway...");
 
-    return permissionRepository
-        .findAllOrdered()
-        .collectList()
+    return Mono.fromCallable(permissionRepository::findAllOrdered)
+        .subscribeOn(Schedulers.boundedElastic())
         .map(
             permissions -> {
               if (permissions.isEmpty()) {

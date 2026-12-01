@@ -1,27 +1,30 @@
 package org.mdl.smartcare.gateway.repository;
 
+import java.util.List;
 import org.mdl.smartcare.gateway.model.ApiPermission;
-import org.springframework.data.r2dbc.repository.Query;
-import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
-import reactor.core.publisher.Flux;
 
+/**
+ * Reads the {@code api_permissions} table with plain JDBC.
+ *
+ * <p>The gateway reads it only at startup and on the admin permission sync, so a blocking query is
+ * enough. Callers run it off the WebFlux event loop (on Reactor's {@code boundedElastic} threads).
+ */
 @Repository
-public interface ApiPermissionRepository extends ReactiveCrudRepository<ApiPermission, Long> {
+public class ApiPermissionRepository {
 
-  /**
-   * Find all permissions by permission name
-   *
-   * @param permissionName The permission name (e.g., "USER_READ")
-   * @return Flux of ApiPermission
-   */
-  Flux<ApiPermission> findByPermissionName(String permissionName);
+  private final JdbcClient jdbcClient;
 
-  /**
-   * Find all permissions ordered by permission name
-   *
-   * @return Flux of all ApiPermission
-   */
-  @Query("SELECT * FROM api_permissions ORDER BY permission_name, http_method")
-  Flux<ApiPermission> findAllOrdered();
+  public ApiPermissionRepository(JdbcClient jdbcClient) {
+    this.jdbcClient = jdbcClient;
+  }
+
+  /** All permissions, ordered by permission name and HTTP method. Blocks while it reads. */
+  public List<ApiPermission> findAllOrdered() {
+    return jdbcClient
+        .sql("SELECT * FROM api_permissions ORDER BY permission_name, http_method")
+        .query(ApiPermission.class)
+        .list();
+  }
 }

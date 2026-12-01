@@ -1,34 +1,24 @@
 package org.mdl.smartcare.gateway.model;
 
 import java.time.LocalDateTime;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.relational.core.mapping.Column;
-import org.springframework.data.relational.core.mapping.Table;
 
-@Table("api_permissions")
+/** A row of the {@code api_permissions} table. */
 public class ApiPermission {
 
-  @Id private Long id;
+  private Long id;
 
-  @Column("permission_name")
   private String permissionName;
 
-  @Column("http_method")
   private String httpMethod;
 
-  @Column("uri_pattern")
   private String uriPattern;
 
-  @Column("description")
   private String description;
 
-  @Column("resource_category")
   private String resourceCategory;
 
-  @Column("created_at")
   private LocalDateTime createdAt;
 
-  @Column("updated_at")
   private LocalDateTime updatedAt;
 
   // Constructors

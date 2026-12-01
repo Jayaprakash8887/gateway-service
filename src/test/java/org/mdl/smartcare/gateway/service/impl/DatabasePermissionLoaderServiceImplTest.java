@@ -17,7 +17,6 @@ import org.mdl.smartcare.gateway.security.PermissionConfig;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,7 +60,7 @@ class DatabasePermissionLoaderServiceImplTest {
   @Test
   void testLoadPermissionsFromDatabase_WhenPermissionsExist_ShouldLoadSuccessfully() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.fromIterable(mockPermissions));
+    when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
@@ -73,7 +72,7 @@ class DatabasePermissionLoaderServiceImplTest {
   @Test
   void testLoadPermissionsFromDatabase_WhenNoPermissions_ShouldNotUpdateConfig() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.empty());
+    when(permissionRepository.findAllOrdered()).thenReturn(List.of());
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
@@ -86,7 +85,7 @@ class DatabasePermissionLoaderServiceImplTest {
   void testLoadPermissionsFromDatabase_WhenError_ShouldHandleGracefully() {
     // Arrange
     when(permissionRepository.findAllOrdered())
-        .thenReturn(Flux.error(new RuntimeException("Database error")));
+        .thenThrow(new RuntimeException("Database error"));
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
@@ -99,7 +98,7 @@ class DatabasePermissionLoaderServiceImplTest {
   @Test
   void testReloadPermissions_WhenPermissionsExist_ShouldReloadSuccessfully() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.fromIterable(mockPermissions));
+    when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.reloadPermissions()).verifyComplete();
@@ -110,7 +109,7 @@ class DatabasePermissionLoaderServiceImplTest {
   @Test
   void testReloadPermissions_WhenNoPermissions_ShouldHandleGracefully() {
     // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(Flux.empty());
+    when(permissionRepository.findAllOrdered()).thenReturn(List.of());
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.reloadPermissions()).verifyComplete();
@@ -122,7 +121,7 @@ class DatabasePermissionLoaderServiceImplTest {
   void testReloadPermissions_WhenError_ShouldHandleGracefully() {
     // Arrange
     when(permissionRepository.findAllOrdered())
-        .thenReturn(Flux.error(new RuntimeException("Database error")));
+        .thenThrow(new RuntimeException("Database error"));
 
     // Act & Assert
     StepVerifier.create(databasePermissionLoaderService.reloadPermissions())

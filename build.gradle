@@ -35,20 +35,21 @@ dependencies {
 	// web setup — the gateway's own filters decide access. It replaces auth0 java-jwt and jwks-rsa.
 	implementation 'org.springframework.security:spring-security-oauth2-jose'
 
-	// Database: reactive (R2DBC) access to the permission tables. The gateway uses no JDBC, so the
-	// JDBC driver is not needed, and r2dbc-spi comes with the two below.
-	implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
-	implementation 'org.postgresql:r2dbc-postgresql'
+	// Database: plain JDBC (JdbcClient) for the api_permissions table, read at startup and on the
+	// permission sync. H2 runs the repository test.
+	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+	runtimeOnly 'org.postgresql:postgresql'
+	testRuntimeOnly 'com.h2database:h2'
 
 	// Keycloak Admin Client, the Jackson 3 build. It brings RESTEasy 6.2 with a Jackson 3 provider.
-	// RESTEasy 6.2 implements JAX-RS 3.1, so the API stays on 3.1 (Spring Boot would pick 4.0).
+	// The JAX-RS API comes with it; Spring Boot manages its version (4.0). KeycloakAdminClientJsonTest
+	// runs the real client against a local server to show it works.
 	implementation('org.keycloak:keycloak-admin-client-jackson3:26.0.13') {
 		// The gateway only reads and writes realm roles as JSON. RESTEasy's multipart and XML (JAXB)
 		// providers are not used, nor the mail, MIME and JAXB code-generation jars they bring.
 		exclude group: 'org.jboss.resteasy', module: 'resteasy-multipart-provider'
 		exclude group: 'org.jboss.resteasy', module: 'resteasy-jaxb-provider'
 	}
-	implementation 'jakarta.ws.rs:jakarta.ws.rs-api:3.1.0'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	// @AutoConfigureWebTestClient and WebTestClient live in their own test starter in Boot 4.
