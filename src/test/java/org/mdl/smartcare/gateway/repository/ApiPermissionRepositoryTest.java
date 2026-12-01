@@ -2,48 +2,39 @@ package org.mdl.smartcare.gateway.repository;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mdl.smartcare.gateway.model.ApiPermission;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
-/** Runs the real query against an in-memory H2 table shaped like {@code api_permissions}. */
+/** The entity mapping and the ordered query, on H2 with a table made from the entity. */
+@DataJpaTest(
+    properties = {
+      "spring.jpa.hibernate.ddl-auto=create-drop",
+      "spring.jpa.properties.jakarta.persistence.database-product-name=H2",
+      "spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=true"
+    })
 class ApiPermissionRepositoryTest {
 
-  private JdbcClient jdbcClient;
-  private ApiPermissionRepository repository;
-
-  @BeforeEach
-  void setUp() {
-    DriverManagerDataSource dataSource = new DriverManagerDataSource(
-        "jdbc:h2:mem:perm" + System.nanoTime() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-    jdbcClient = JdbcClient.create(dataSource);
-    jdbcClient.sql(
-            "CREATE TABLE api_permissions (id BIGINT PRIMARY KEY, permission_name VARCHAR(100),"
-                + " http_method VARCHAR(10), uri_pattern VARCHAR(255), description VARCHAR(255),"
-                + " resource_category VARCHAR(100), created_at TIMESTAMP, updated_at TIMESTAMP)")
-        .update();
-    repository = new ApiPermissionRepository(jdbcClient);
-  }
+  @Autowired private ApiPermissionRepository repository;
 
   @Test
   void readsEveryRowOrderedByNameAndMethodAndFillsEveryField() {
-    insert(1, "USER_WRITE", "POST", "/api/users/**");
-    insert(2, "USER_READ", "GET", "/api/users/**");
-    insert(3, "USER_READ", "DELETE", "/api/users/{id}");
+    save("USER_WRITE", "POST", "/api/users/**");
+    save("USER_READ", "GET", "/api/users/**");
+    ApiPermission delete = save("USER_READ", "DELETE", "/api/users/{id}");
 
     List<ApiPermission> permissions = repository.findAllOrdered();
 
-    assertEquals(3, permissions.size());
     assertEquals(List.of("USER_READ:DELETE", "USER_READ:GET", "USER_WRITE:POST"),
         permissions.stream().map(p -> p.getPermissionName() + ":" + p.getHttpMethod()).toList());
     ApiPermission first = permissions.get(0);
-    assertEquals(3L, first.getId());
+    assertEquals(delete.getId(), first.getId());
     assertEquals("/api/users/{id}", first.getUriPattern());
     assertEquals("Users", first.getResourceCategory());
-    assertEquals("desc 3", first.getDescription());
+    assertEquals("Delete a user", first.getDescription());
     assertNotNull(first.getCreatedAt());
     assertNotNull(first.getUpdatedAt());
   }
@@ -53,10 +44,12 @@ class ApiPermissionRepositoryTest {
     assertEquals(List.of(), repository.findAllOrdered());
   }
 
-  private void insert(long id, String name, String method, String uri) {
-    jdbcClient.sql(
-            "INSERT INTO api_permissions VALUES (?, ?, ?, ?, ?, 'Users', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
-        .params(id, name, method, uri, "desc " + id)
-        .update();
+  private ApiPermission save(String name, String method, String uri) {
+    ApiPermission permission = new ApiPermission(name, method, uri);
+    permission.setDescription("DELETE".equals(method) ? "Delete a user" : "Other");
+    permission.setResourceCategory("Users");
+    permission.setCreatedAt(LocalDateTime.now());
+    permission.setUpdatedAt(LocalDateTime.now());
+    return repository.saveAndFlush(permission);
   }
 }

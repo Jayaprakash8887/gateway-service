@@ -1,24 +1,41 @@
 package org.mdl.smartcare.gateway.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
 /** A row of the {@code api_permissions} table. */
+@Entity
+@Table(name = "api_permissions")
 public class ApiPermission {
 
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
+  @Column(name = "permission_name")
   private String permissionName;
 
+  @Column(name = "http_method")
   private String httpMethod;
 
+  @Column(name = "uri_pattern")
   private String uriPattern;
 
+  @Column(name = "description")
   private String description;
 
+  @Column(name = "resource_category")
   private String resourceCategory;
 
+  @Column(name = "created_at")
   private LocalDateTime createdAt;
 
+  @Column(name = "updated_at")
   private LocalDateTime updatedAt;
 
   // Constructors

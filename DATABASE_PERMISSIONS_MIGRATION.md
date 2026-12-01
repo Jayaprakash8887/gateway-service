@@ -17,9 +17,9 @@ The gateway service now loads permission configurations from a PostgreSQL databa
 ### Components Added
 
 1. **`ApiPermission.java`** - Entity representing database table
-2. **`ApiPermissionRepository.java`** - reads the table with plain JDBC (Spring's `JdbcClient`)
+2. **`ApiPermissionRepository.java`** - Spring Data JPA repository
 3. **`DatabasePermissionLoader.java`** - Service to load permissions on startup
-4. **Database configuration** - JDBC connection settings (`spring.datasource.*`, `DataSourceConfig`)
+4. **Database configuration** - JDBC connection settings (`spring.datasource.*`)
 
 ---
 
@@ -59,21 +59,25 @@ The database connection is configured in `application.yml`:
 ```yaml
 spring:
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/admin_service}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:admin_service}
     username: ${DATABASE_USERNAME:opensrp}
     password: ${DATABASE_PASSWORD:opensrp123}
 ```
 
-`DATABASE_URL` may be a JDBC URL (`jdbc:postgresql://...`) or the older R2DBC form
-(`r2dbc:postgresql://...`), which the deploy scripts still set. `DataSourceConfig` turns the R2DBC
-form into the JDBC form.
+The URL is built from `POSTGRES_HOST`, `POSTGRES_PORT` and `POSTGRES_DB`, which the Kubernetes
+manifests pass to the gateway. Like the other services, `SPRING_DATASOURCE_URL` overrides it when set
+(Docker Compose: `SPRING_DATASOURCE_URL: ${POSTGRES_DB_URL_JDBC}`). `DATABASE_URL` is no longer read.
 
-The gateway reads the table only at startup and on the permission sync, so plain (blocking) JDBC is
-enough. The read runs on a worker thread, not on the WebFlux event loop.
+The gateway reads the table with Spring Data JPA, like the other services. It reads only at startup
+and on the permission sync. The read blocks, so it runs on a worker thread, not on the WebFlux event
+loop. Hibernate is told the database product and does not read database metadata at startup, so the gateway
+still starts when the database is down (it then uses the YAML permissions).
 
 **Environment Variables:**
 ```bash
-DATABASE_URL=jdbc:postgresql://localhost:5432/admin_service
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+POSTGRES_DB=admin_service
 DATABASE_USERNAME=opensrp
 DATABASE_PASSWORD=opensrp123
 ```
@@ -119,7 +123,7 @@ ORDER BY permission_name, http_method;
 ./gradlew bootRun
 
 # Or with environment variables
-DATABASE_URL=jdbc:postgresql://localhost:5432/admin_service \
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/admin_service \
 DATABASE_USERNAME=opensrp \
 DATABASE_PASSWORD=opensrp123 \
 ./gradlew bootRun
@@ -132,7 +136,7 @@ DATABASE_PASSWORD=opensrp123 \
 ### Startup Flow
 
 1. **Application starts** → `GatewayServiceApplication.main()`
-2. **Spring Boot initializes** → the JDBC pool is set up (it connects on the first read)
+2. **Spring Boot initializes** → JPA and the connection pool are set up (they connect on the first read)
 3. **`ApplicationReadyEvent` fired** → `DatabasePermissionLoader.loadPermissionsFromDatabase()`
 4. **Permissions loaded** → Converted to `PermissionConfig` format
 5. **Authorization active** → `AuthorizationService` uses loaded permissions

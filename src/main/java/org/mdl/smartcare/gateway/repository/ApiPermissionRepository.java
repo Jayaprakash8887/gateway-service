@@ -2,29 +2,20 @@ package org.mdl.smartcare.gateway.repository;
 
 import java.util.List;
 import org.mdl.smartcare.gateway.model.ApiPermission;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 /**
- * Reads the {@code api_permissions} table with plain JDBC.
+ * The {@code api_permissions} table (Spring Data JPA).
  *
- * <p>The gateway reads it only at startup and on the admin permission sync, so a blocking query is
- * enough. Callers run it off the WebFlux event loop (on Reactor's {@code boundedElastic} threads).
+ * <p>The gateway reads it only at startup and on the admin permission sync. The reads block, so the
+ * callers run them off the WebFlux event loop (on Reactor's {@code boundedElastic} threads).
  */
 @Repository
-public class ApiPermissionRepository {
+public interface ApiPermissionRepository extends JpaRepository<ApiPermission, Long> {
 
-  private final JdbcClient jdbcClient;
-
-  public ApiPermissionRepository(JdbcClient jdbcClient) {
-    this.jdbcClient = jdbcClient;
-  }
-
-  /** All permissions, ordered by permission name and HTTP method. Blocks while it reads. */
-  public List<ApiPermission> findAllOrdered() {
-    return jdbcClient
-        .sql("SELECT * FROM api_permissions ORDER BY permission_name, http_method")
-        .query(ApiPermission.class)
-        .list();
-  }
+  /** All permissions, ordered by permission name and HTTP method. */
+  @Query("SELECT p FROM ApiPermission p ORDER BY p.permissionName, p.httpMethod")
+  List<ApiPermission> findAllOrdered();
 }
