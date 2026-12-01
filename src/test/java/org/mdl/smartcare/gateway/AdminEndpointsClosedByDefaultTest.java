@@ -5,14 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import org.mdl.smartcare.gateway.controller.PermissionSyncController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.endpoint.EndpointId;
 import org.springframework.boot.actuate.endpoint.web.PathMappedEndpoints;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -25,38 +23,17 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  */
 // The gateway needs a database to start; the test uses an in-memory one.
 @AutoConfigureTestDatabase
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {"spring.sql.init.mode=always", "spring.sql.init.schema-locations=classpath:test-permissions.sql"})
 @AutoConfigureWebTestClient
 class AdminEndpointsClosedByDefaultTest {
 
   @Autowired private WebTestClient webTestClient;
-  @Autowired private ApplicationContext applicationContext;
   @Autowired private PathMappedEndpoints pathMappedEndpoints;
 
-  @Test
-  void permissionSyncController_doesNotExistByDefault() {
-    assertTrue(applicationContext.getBeansOfType(PermissionSyncController.class).isEmpty());
-  }
 
-  @Test
-  void syncToKeycloak_withoutToken_returns401() {
-    webTestClient
-        .post()
-        .uri("/api/permissions/sync-to-keycloak")
-        .exchange()
-        .expectStatus()
-        .isUnauthorized();
-  }
 
-  @Test
-  void keycloakTestConnection_withoutToken_returns401() {
-    webTestClient
-        .get()
-        .uri("/api/permissions/keycloak/test-connection")
-        .exchange()
-        .expectStatus()
-        .isUnauthorized();
-  }
 
   @Test
   void gatewayActuatorEndpoint_isNotExposed() {

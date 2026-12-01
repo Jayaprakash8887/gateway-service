@@ -4,14 +4,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
-@Component
+/**
+ * {@code authorization.*}: whether permission checks are on, and the permissions in memory (loaded
+ * from the database by {@code DatabasePermissionLoaderService}).
+ */
 @ConfigurationProperties(prefix = "authorization")
 public class PermissionConfig {
 
   private boolean enabled;
-  private Map<String, List<PermissionRule>> permissionMappings = new HashMap<>();
+  /** Replaced as a whole on every refresh; volatile so request threads see the new map at once. */
+  private volatile Map<String, List<PermissionRule>> permissionMappings = new HashMap<>();
 
   public boolean isEnabled() {
     return enabled;

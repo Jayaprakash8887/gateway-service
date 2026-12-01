@@ -2,20 +2,16 @@ package org.mdl.smartcare.gateway.repository;
 
 import java.util.List;
 import org.mdl.smartcare.gateway.model.ApiPermission;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.Repository;
 
 /**
- * The {@code api_permissions} table (Spring Data JPA).
- *
- * <p>The gateway reads it only at startup and on the admin permission sync. The reads block, so the
- * callers run them off the WebFlux event loop (on Reactor's {@code boundedElastic} threads).
+ * Reads the {@code api_permissions} table (Spring Data JPA). The gateway never writes to it:
+ * permissions are added with SQL, and the gateway picks them up on its next refresh.
  */
-@Repository
-public interface ApiPermissionRepository extends JpaRepository<ApiPermission, Long> {
+public interface ApiPermissionRepository extends Repository<ApiPermission, Long> {
 
-  /** All permissions, ordered by permission name and HTTP method. */
+  /** All permissions, ordered by permission name and HTTP method. Blocks while it reads. */
   @Query("SELECT p FROM ApiPermission p ORDER BY p.permissionName, p.httpMethod")
   List<ApiPermission> findAllOrdered();
 }

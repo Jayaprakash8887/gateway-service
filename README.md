@@ -13,15 +13,12 @@ Main versions:
   - A `null` for a number or true/false field is refused. Before, it became 0 or false. For example,
     a Keycloak token answer with `"expires_in": null` now fails the token exchange.
   - Extra content after the JSON is refused.
-- The Keycloak admin client is its Jackson 3 build (`keycloak-admin-client-jackson3`), so it no longer
-  needs a Jackson 2 `ObjectMapper`.
 - JWT checks use Spring Security's JWT library (`spring-security-oauth2-jose`, on Nimbus JOSE + JWT),
   without Spring Security's web setup: the gateway's own filters decide access. It checks the
   signature against the realm's keys (fetched once from `<issuer>/protocol/openid-connect/certs` and
   kept), the issuer, the audience and the expiry. It replaces the auth0 libraries.
 - The gateway has no Jackson 2 at all.
-- Left out of the build because the gateway does not use them: RESTEasy's multipart and XML providers
-  (and the mail, MIME and JAXB code-generation jars they bring), and Netty's native HTTP/3 codec.
+- Netty's native HTTP/3 codec is left out of the build: the gateway does not use HTTP/3.
 - Gradle 9 (wrapper 9.9.3), JUnit 6
 
 Gateway settings live under `spring.cloud.gateway.server.webflux.*` (routes, CORS). The old
@@ -52,64 +49,68 @@ Gateway settings live under `spring.cloud.gateway.server.webflux.*` (routes, COR
 ./gradlew bootRun
 ```
 
-The application will start on port 8081. You can access:
-- Gateway: http://localhost:8081
-- Health check: http://localhost:8081/actuator/health
+The gateway needs PostgreSQL with a filled `api_permissions` table (see [Permissions](#permissions)).
+It starts on port 8090:
+- Gateway: http://localhost:8090
+- Health check: http://localhost:8090/actuator/health
 
 ## Docker Deployment
 
-### Build Docker Image
-
 ```bash
-# First, build the JAR file
-./gradlew build
-
-# Build the Docker image
+./gradlew bootJar
 docker build -t gateway-service .
-```
-
-### Run Docker Container
-
-```bash
-# Run the container
-docker run -p 8081:8081 gateway-service
-
-# Run with environment variables (if needed)
-docker run -p 8081:8081 -e ADMIN_SERVICE_URI=http://your-admin-service:8085 gateway-service
-```
-
-### Docker Compose (Optional)
-
-Create a `docker-compose.yml` file for easier management:
-
-```yaml
-version: '3.8'
-services:
-gateway-service:
-	build: .
-	ports:
-	- "8081:8081"
-	environment:
-	- ADMIN_SERVICE_URI=http://admin-service:8085
-	healthcheck:
-	test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
-	interval: 30s
-	timeout: 10s
-	retries: 3
-```
-
-Then run:
-```bash
-docker-compose up
+docker run -p 8090:8090 \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://db-host:5432/admin_service \
+  -e DATABASE_USERNAME=... -e DATABASE_PASSWORD=... \
+  -e JWT_ISSUER=... \
+  gateway-service
 ```
 
 ## Configuration
 
 The service is configured via `src/main/resources/application.yml`:
 
-- **Port**: 8081
-- **Admin Service Route**: `/admin/**` routes to `${ADMIN_SERVICE_URI:http://127.0.0.1:8085}`
-- **Management Endpoints**: Health, info, and gateway endpoints are exposed
+- **Port**: 8090
+- **Routes**: none in `application.yml`. Each deployment defines its routes with
+  `SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_ROUTES_*` (for example `/v1/events/**` to the collector), and
+  adds the `JwtValidationFilter` to the routes that need a login.
+- **Database**: `jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}`, user
+  `DATABASE_USERNAME`, password `DATABASE_PASSWORD`. `SPRING_DATASOURCE_URL` overrides the URL. The
+  gateway does not start without the database.
+- **Management endpoints**: health and info.
+
+## Permissions
+
+A route with the `JwtValidationFilter` lets a request through only when one of the caller's roles
+(from the token claim `jwt.roles-claim-path`) is a permission that allows the request's HTTP method
+and path.
+
+The permissions are rows of the `api_permissions` table:
+
+| Column | Meaning |
+| --- | --- |
+| `permission_name` | The role name in the token, e.g. `EMITTER_INBOUND_WRITE` |
+| `http_method` | e.g. `POST` |
+| `uri_pattern` | An Ant-style path pattern, e.g. `/v1/events/**` |
+
+The deploy scripts create and fill the table (`k8s/seeds/api_permissions.sql` in deploy-scripts). The
+gateway only reads it:
+
+- **At startup** it loads every row. If the table cannot be read, or is empty, the gateway does not
+  start: without permissions it would refuse every request.
+- **Every `PERMISSIONS_REFRESH_INTERVAL`** (default `5m`) it loads them again. So a row added or
+  changed with SQL takes effect within that time, without a restart. If a refresh fails or finds no
+  rows, the gateway keeps the permissions it already has.
+
+To add a permission:
+
+```sql
+INSERT INTO api_permissions (permission_name, http_method, uri_pattern)
+VALUES ('EMITTER_INBOUND_WRITE', 'POST', '/v1/openhim-emitter-adaptor/**');
+```
+
+`AUTHORIZATION_ENABLED=false` turns the permission check off; the token is still checked, and the
+permissions are then not loaded.
 
 ## Authentication
 
@@ -153,8 +154,8 @@ Protected routes (those with the `JwtValidationFilter`) accept two kinds of cred
 ## Health Checks
 
 The application includes health checks accessible at:
-- http://localhost:8081/actuator/health
-- http://localhost:8081/actuator/info
+- http://localhost:8090/actuator/health
+- http://localhost:8090/actuator/info
 
 The `gateway` actuator endpoint is not exposed. It can read and change the routes without a login
 (CVE-2025-41243 in Spring Cloud Gateway 4.3.0, fixed from 4.3.1). Do not add `gateway` to
@@ -162,24 +163,3 @@ The `gateway` actuator endpoint is not exposed. It can read and change the route
 
 The actuator has no login of its own. Keep `/actuator` reachable only from inside the cluster. Do not
 route it at the ingress.
-
-## Permission Sync (admin endpoint)
-
-`POST /api/permissions/sync-to-keycloak` copies the role names in `api_permissions` to Keycloak as
-realm roles. It also **deletes** the realm roles that are not in `api_permissions`.
-
-- It is **off by default**. Set `PERMISSION_SYNC_ENABLED=true` to turn it on.
-- Every call under `/api/permissions` needs a Bearer token.
-  - No token, or a token that is not valid: 401.
-  - A valid token without the role in `PERMISSION_SYNC_REQUIRED_ROLE` (default `permission-sync`): 403.
-- Do not route `/api/permissions` at the ingress. It is for calls from inside the cluster.
-
-How the gateway logs in to Keycloak for the sync:
-
-- **Preferred: a service account of the target realm.**
-  1. In the target realm, create a confidential client with "Service accounts" on.
-  2. Give its service account only the `manage-realm` role of the `realm-management` client.
-  3. Set `KEYCLOAK_REALM` to the target realm, `KEYCLOAK_ADMIN_CLIENT_ID` to that client and
-     `KEYCLOAK_ADMIN_CLIENT_SECRET` to its secret. Leave the username and password empty.
-- **Old way: a Keycloak admin user** (`KEYCLOAK_ADMIN_USERNAME`, `KEYCLOAK_ADMIN_PASSWORD`). Used only
-  when no client secret is set. Avoid it. The admin of the master realm can change every realm.

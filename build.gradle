@@ -40,16 +40,6 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	runtimeOnly 'org.postgresql:postgresql'
 
-	// Keycloak Admin Client, the Jackson 3 build. It brings RESTEasy 6.2 with a Jackson 3 provider.
-	// The JAX-RS API comes with it; Spring Boot manages its version (4.0). KeycloakAdminClientJsonTest
-	// runs the real client against a local server to show it works.
-	implementation('org.keycloak:keycloak-admin-client-jackson3:26.0.13') {
-		// The gateway only reads and writes realm roles as JSON. RESTEasy's multipart and XML (JAXB)
-		// providers are not used, nor the mail, MIME and JAXB code-generation jars they bring.
-		exclude group: 'org.jboss.resteasy', module: 'resteasy-multipart-provider'
-		exclude group: 'org.jboss.resteasy', module: 'resteasy-jaxb-provider'
-	}
-
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	// @AutoConfigureWebTestClient and WebTestClient live in their own test starter in Boot 4.
 	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'

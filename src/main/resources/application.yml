@@ -37,13 +37,7 @@ spring:
                 allowedHeaders: "*"
                 allowCredentials: true
                 maxAge: 3600
-          routes:
-            - id: admin-service
-              uri: ${ADMIN_SERVICE_URI:http://localhost:8085}
-              predicates:
-                - Path=/admin/**
-              filters:
-                - name: JwtValidationFilter
+          # Routes are defined by each deployment (SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_ROUTES_*).
 
 management:
   endpoints:
@@ -62,28 +56,12 @@ jwt:
   audience: ${JWT_AUDIENCE:account}
   roles-claim-path: ${JWT_ROLES_CLAIM_PATH:realm_access.roles}
 
-keycloak:
-  admin:
-    server-url: ${KEYCLOAK_SERVER_URL:https://keycloak.mdtlabs.org}
-    realm: ${KEYCLOAK_REALM:master}
-    target-realm: ${KEYCLOAK_TARGET_REALM:smartcare}
-    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
-    # Preferred: a service account in the target realm.
-    # Set realm = target realm, client-id = that client, and client-secret. Leave username and password empty.
-    # The service account needs only the "manage-realm" role of the "realm-management" client.
-    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
-    # Old way: a Keycloak admin user. Used only when client-secret is empty.
-    username: ${KEYCLOAK_ADMIN_USERNAME:}
-    password: ${KEYCLOAK_ADMIN_PASSWORD:}
 
-# Permission sync (POST /api/permissions/sync-to-keycloak) creates and deletes Keycloak realm roles.
-# It is off by default. When it is on, the caller must send a Bearer token that has required-role.
-permission-sync:
-  enabled: ${PERMISSION_SYNC_ENABLED:false}
-  required-role: ${PERMISSION_SYNC_REQUIRED_ROLE:permission-sync}
-
+# Permission checks. The permissions come from the api_permissions table: loaded at startup (the
+# gateway does not start without them) and reloaded every refresh-interval.
 authorization:
   enabled: ${AUTHORIZATION_ENABLED:true}
+  refresh-interval: ${PERMISSIONS_REFRESH_INTERVAL:5m}
 
 # Inbound HTTP Basic authentication support.
 # When enabled, the gateway exchanges Basic credentials for a Keycloak token
