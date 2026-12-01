@@ -2,8 +2,11 @@ package org.mdl.smartcare.gateway.security;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,20 +18,17 @@ import org.springframework.test.util.ReflectionTestUtils;
  * Unit tests for {@link JwtUtil}.
  *
  * <p>These cover the claim-extraction and header-parsing logic that runs on every request, plus the
- * deterministic failure path of {@link JwtUtil#validateToken}. Tokens are built with auth0
- * {@code JWT.create()} and an HMAC signature purely so they are well-formed for {@code JWT.decode()}
- * — the extraction methods never verify the signature, so the signing key is irrelevant here.
+ * deterministic failure path of {@link JwtUtil#validateToken}. Tokens are built with Nimbus and an
+ * HMAC signature purely so they are well-formed — the extraction methods never verify the
+ * signature, so the signing key is irrelevant here.
  *
- * <p>The full positive {@code validateToken} path (JWKS retrieval from Keycloak, issuer/audience
- * verification, RS/ES algorithm selection) requires a real or stubbed Keycloak JWKS endpoint and is
- * intentionally left to the Testcontainers-backed integration tier (Phase 5), per
- * TESTCONTAINERS_POLICY.md — it is not a unit concern.
+ * <p>The signature, issuer, audience and expiry checks of {@code validateToken} are tested in
+ * {@link JwtUtilValidationTest}, against a local JWKS endpoint.
  */
 class JwtUtilTest {
 
   private JwtUtil jwtUtil;
 
-  private static final Algorithm SIGNING = Algorithm.HMAC256("test-signing-secret");
 
   @BeforeEach
   void setUp() {
@@ -68,9 +68,9 @@ class JwtUtilTest {
   void testExtractPermissions_WhenRealmAccessRoles_ShouldReturnRoles() {
     // Arrange
     String token =
-        JWT.create()
+        TestJwt.create()
             .withClaim("realm_access", Map.of("roles", List.of("USER_READ", "USER_WRITE")))
-            .sign(SIGNING);
+            .sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -85,11 +85,11 @@ class JwtUtilTest {
     ReflectionTestUtils.setField(
         jwtUtil, "rolesClaimPath", "resource_access.gateway-service.roles");
     String token =
-        JWT.create()
+        TestJwt.create()
             .withClaim(
                 "resource_access",
                 Map.of("gateway-service", Map.of("roles", List.of("HTTPBIN_READ"))))
-            .sign(SIGNING);
+            .sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -101,7 +101,7 @@ class JwtUtilTest {
   @Test
   void testExtractPermissions_WhenClaimMissing_ShouldReturnEmpty() {
     // Arrange — token has no realm_access claim at all.
-    String token = JWT.create().withSubject("user-1").sign(SIGNING);
+    String token = TestJwt.create().withSubject("user-1").sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -115,7 +115,7 @@ class JwtUtilTest {
     // Arrange — an invalid path with fewer than two segments cannot resolve to a role list.
     ReflectionTestUtils.setField(jwtUtil, "rolesClaimPath", "realm_access");
     String token =
-        JWT.create().withClaim("realm_access", Map.of("roles", List.of("X"))).sign(SIGNING);
+        TestJwt.create().withClaim("realm_access", Map.of("roles", List.of("X"))).sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -131,9 +131,9 @@ class JwtUtilTest {
     ReflectionTestUtils.setField(
         jwtUtil, "rolesClaimPath", "resource_access.gateway-service.roles");
     String token =
-        JWT.create()
+        TestJwt.create()
             .withClaim("resource_access", Map.of("gateway-service", "not-a-map"))
-            .sign(SIGNING);
+            .sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -146,7 +146,7 @@ class JwtUtilTest {
   void testExtractPermissions_WhenTargetNotAList_ShouldReturnEmpty() {
     // Arrange — the claim path resolves to a scalar, not a list of roles.
     String token =
-        JWT.create().withClaim("realm_access", Map.of("roles", "not-a-list")).sign(SIGNING);
+        TestJwt.create().withClaim("realm_access", Map.of("roles", "not-a-list")).sign();
 
     // Act
     List<String> permissions = jwtUtil.extractPermissions(token);
@@ -170,11 +170,11 @@ class JwtUtilTest {
   void testExtractUsername_WhenPreferredUsernamePresent_ShouldReturnIt() {
     // Arrange
     String token =
-        JWT.create()
+        TestJwt.create()
             .withClaim("preferred_username", "alice")
             .withSubject("sub-123")
             .withClaim("email", "alice@example.org")
-            .sign(SIGNING);
+            .sign();
 
     // Act
     String username = jwtUtil.extractUsername(token);
@@ -187,7 +187,7 @@ class JwtUtilTest {
   void testExtractUsername_WhenNoPreferredUsername_ShouldFallBackToSubject() {
     // Arrange
     String token =
-        JWT.create().withSubject("sub-123").withClaim("email", "a@example.org").sign(SIGNING);
+        TestJwt.create().withSubject("sub-123").withClaim("email", "a@example.org").sign();
 
     // Act
     String username = jwtUtil.extractUsername(token);
@@ -199,7 +199,7 @@ class JwtUtilTest {
   @Test
   void testExtractUsername_WhenOnlyEmail_ShouldFallBackToEmail() {
     // Arrange
-    String token = JWT.create().withClaim("email", "bob@example.org").sign(SIGNING);
+    String token = TestJwt.create().withClaim("email", "bob@example.org").sign();
 
     // Act
     String username = jwtUtil.extractUsername(token);
@@ -211,7 +211,7 @@ class JwtUtilTest {
   @Test
   void testExtractUsername_WhenNoIdentifyingClaims_ShouldReturnUnknown() {
     // Arrange — no preferred_username, sub, or email.
-    String token = JWT.create().withClaim("foo", "bar").sign(SIGNING);
+    String token = TestJwt.create().withClaim("foo", "bar").sign();
 
     // Act
     String username = jwtUtil.extractUsername(token);
@@ -238,5 +238,35 @@ class JwtUtilTest {
 
     // Assert
     assertFalse(valid);
+  }
+
+  /** Builds an HMAC-signed token with the given claims (the signature is not checked here). */
+  private static final class TestJwt {
+    private static final byte[] SECRET = "test-signing-secret-of-at-least-256-bits!".getBytes();
+    private final JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder();
+
+    static TestJwt create() {
+      return new TestJwt();
+    }
+
+    TestJwt withClaim(String name, Object value) {
+      claims.claim(name, value);
+      return this;
+    }
+
+    TestJwt withSubject(String subject) {
+      claims.subject(subject);
+      return this;
+    }
+
+    String sign() {
+      try {
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims.build());
+        jwt.sign(new MACSigner(SECRET));
+        return jwt.serialize();
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    }
   }
 }

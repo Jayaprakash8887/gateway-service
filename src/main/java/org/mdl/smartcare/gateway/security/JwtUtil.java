@@ -1,26 +1,35 @@
 package org.mdl.smartcare.gateway.security;
 
-import com.auth0.jwk.Jwk;
-import com.auth0.jwk.JwkProvider;
-import com.auth0.jwk.JwkProviderBuilder;
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.interfaces.DecodedJWT;
-import com.auth0.jwt.interfaces.JWTVerifier;
-import java.net.URI;
-import java.security.interfaces.ECPublicKey;
-import java.security.interfaces.RSAPublicKey;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import org.mdl.smartcare.gateway.constants.GatewayConstants;
 import org.mdl.smartcare.gateway.exception.SmartcareBusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
 
+/**
+ * Checks Keycloak access tokens and reads their claims.
+ *
+ * <p>It uses Spring Security's JWT support ({@code spring-security-oauth2-jose}, built on Nimbus
+ * JOSE + JWT) without Spring Security's web configuration: the gateway's own filters decide what a
+ * request may do.
+ */
 @Component
 public class JwtUtil {
 
@@ -35,45 +44,56 @@ public class JwtUtil {
 
   private static final Logger logger = LoggerFactory.getLogger(JwtUtil.class);
 
-  private static final Map<String, Function<Object, Algorithm>> ALGORITHM_MAP =
-      Map.of(
-          "RS256", key -> Algorithm.RSA256((RSAPublicKey) key, null),
-          "RS384", key -> Algorithm.RSA384((RSAPublicKey) key, null),
-          "RS512", key -> Algorithm.RSA512((RSAPublicKey) key, null),
-          "ES256", key -> Algorithm.ECDSA256((ECPublicKey) key, null),
-          "ES384", key -> Algorithm.ECDSA384((ECPublicKey) key, null),
-          "ES512", key -> Algorithm.ECDSA512((ECPublicKey) key, null));
+  /** The algorithms Keycloak may sign a token with. */
+  private static final Set<SignatureAlgorithm> ALGORITHMS =
+      Set.of(
+          SignatureAlgorithm.RS256,
+          SignatureAlgorithm.RS384,
+          SignatureAlgorithm.RS512,
+          SignatureAlgorithm.ES256,
+          SignatureAlgorithm.ES384,
+          SignatureAlgorithm.ES512);
 
+  /** Built on first use. It keeps Keycloak's signing keys and fetches them again for a new key id. */
+  private volatile JwtDecoder decoder;
+
+  /**
+   * True when the token is signed by one of the realm's keys (read from the realm's JWKS endpoint)
+   * with one of {@link #ALGORITHMS}, comes from the configured issuer, is meant for the configured
+   * audience, and is within its validity time (no leeway).
+   */
   public Boolean validateToken(String token) {
     try {
-      URI uri = new URI(issuer + "/protocol/openid-connect/certs");
-      JwkProvider jwkProvider = new JwkProviderBuilder(uri.toURL()).build();
-
-      DecodedJWT decodedJWT = JWT.decode(token);
-
-      // start verification process
-      Jwk jwk = jwkProvider.get(decodedJWT.getKeyId());
-
-      // Extract algorithm from JWK dynamically
-      String algorithmName = jwk.getAlgorithm();
-      Function<Object, Algorithm> algorithmFactory = ALGORITHM_MAP.get(algorithmName);
-
-      if (algorithmFactory == null) {
-        throw new IllegalArgumentException("Unsupported algorithm: " + algorithmName);
-      }
-
-      Algorithm algorithm = algorithmFactory.apply(jwk.getPublicKey());
-
-      // verify the token
-      JWTVerifier verifier =
-          JWT.require(algorithm).withIssuer(issuer).withAudience(audience).build();
-      verifier.verify(decodedJWT);
-
+      decoder().decode(token);
       return true;
     } catch (Exception e) {
       logger.error("Error validating token", e);
       return false;
     }
+  }
+
+  private JwtDecoder decoder() {
+    JwtDecoder current = decoder;
+    if (current == null) {
+      synchronized (this) {
+        current = decoder;
+        if (current == null) {
+          NimbusJwtDecoder nimbus =
+              NimbusJwtDecoder.withJwkSetUri(issuer + "/protocol/openid-connect/certs")
+                  .jwsAlgorithms(algorithms -> algorithms.addAll(ALGORITHMS))
+                  .build();
+          nimbus.setJwtValidator(
+              new DelegatingOAuth2TokenValidator<>(
+                  new JwtTimestampValidator(Duration.ZERO),
+                  new JwtIssuerValidator(issuer),
+                  new JwtClaimValidator<Collection<String>>(
+                      JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience))));
+          decoder = nimbus;
+          current = nimbus;
+        }
+      }
+    }
+    return current;
   }
 
   public String extractTokenFromHeader(String authHeader) {
@@ -101,7 +121,7 @@ public class JwtUtil {
    */
   public List<String> extractPermissions(String token) {
     try {
-      DecodedJWT decodedJWT = JWT.decode(token);
+      JWTClaimsSet claims = claims(token);
       // The rolesClaimPath is split into a top-level JWT claim and a remaining nested path.
       // The first split(limit=2) ensures only the first dot is used, so keys containing dots
       // or hyphens (like "gateway-service") in deeper segments are handled correctly.
@@ -126,7 +146,7 @@ public class JwtUtil {
         return new ArrayList<>();
       }
 
-      Map<String, Object> currentMap = decodedJWT.getClaim(pathSegments[0]).asMap();
+      Map<String, Object> currentMap = asMap(claims.getClaim(pathSegments[0]));
       if (currentMap == null) {
         logger.warn("Claim '{}' not found in token", pathSegments[0]);
         return new ArrayList<>();
@@ -134,23 +154,22 @@ public class JwtUtil {
 
       String[] remainingSegments = pathSegments[1].split("\\.");
       for (int i = 0; i < remainingSegments.length - 1; i++) {
-        Object nested = currentMap.get(remainingSegments[i]);
-        if (nested instanceof Map) {
-          @SuppressWarnings("unchecked")
-          Map<String, Object> nestedMap = (Map<String, Object>) nested;
-          currentMap = nestedMap;
-        } else {
+        Map<String, Object> nestedMap = asMap(currentMap.get(remainingSegments[i]));
+        if (nestedMap == null) {
           logger.warn("Segment '{}' in path '{}' did not resolve to a map", remainingSegments[i], rolesClaimPath);
           return new ArrayList<>();
         }
+        currentMap = nestedMap;
       }
 
       String lastSegment = remainingSegments[remainingSegments.length - 1];
       Object rolesObj = currentMap.get(lastSegment);
 
-      if (rolesObj instanceof List) {
-        @SuppressWarnings("unchecked")
-        List<String> roles = (List<String>) rolesObj;
+      if (rolesObj instanceof List<?> list) {
+        List<String> roles = new ArrayList<>();
+        for (Object role : list) {
+          roles.add(String.valueOf(role));
+        }
         logger.debug("Extracted permissions from '{}': {}", rolesClaimPath, roles);
         return roles;
       }
@@ -171,25 +190,24 @@ public class JwtUtil {
    */
   public String extractUsername(String token) {
     try {
-      DecodedJWT decodedJWT = JWT.decode(token);
+      JWTClaimsSet claims = claims(token);
 
       // Try preferred_username (most common in Keycloak)
-      String username =
-          decodedJWT.getClaim(GatewayConstants.JwtClaims.PREFERRED_USERNAME).asString();
+      String username = stringClaim(claims, GatewayConstants.JwtClaims.PREFERRED_USERNAME);
       if (username != null && !username.isEmpty()) {
         logger.debug("Extracted username from preferred_username: {}", username);
         return username;
       }
 
       // Fallback to subject (user ID)
-      String subject = decodedJWT.getSubject();
+      String subject = claims.getSubject();
       if (subject != null && !subject.isEmpty()) {
         logger.debug("Extracted username from subject: {}", subject);
         return subject;
       }
 
       // Fallback to email
-      String email = decodedJWT.getClaim(GatewayConstants.JwtClaims.EMAIL).asString();
+      String email = stringClaim(claims, GatewayConstants.JwtClaims.EMAIL);
       if (email != null && !email.isEmpty()) {
         logger.debug("Extracted username from email: {}", email);
         return email;
@@ -201,5 +219,19 @@ public class JwtUtil {
       logger.error("Error extracting username from token", e);
       return "unknown";
     }
+  }
+
+  /** The claims of a token, read without checking its signature (validateToken does that). */
+  private static JWTClaimsSet claims(String token) throws java.text.ParseException {
+    return JWTParser.parse(token).getJWTClaimsSet();
+  }
+
+  private static String stringClaim(JWTClaimsSet claims, String name) {
+    return claims.getClaim(name) instanceof String value ? value : null;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> asMap(Object value) {
+    return value instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
   }
 }

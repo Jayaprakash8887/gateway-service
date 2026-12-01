@@ -31,8 +31,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	// Boot 4 moved the WebClient.Builder bean (used by WebClientConfig) into its own starter.
 	implementation 'org.springframework.boot:spring-boot-starter-webclient'
-	implementation 'com.auth0:java-jwt:4.6.2'
-	implementation 'com.auth0:jwks-rsa:0.24.2'
+	// JWT checks (JwtUtil): Spring Security's JWT library (Nimbus JOSE + JWT), without Spring Security's
+	// web setup — the gateway's own filters decide access. It replaces auth0 java-jwt and jwks-rsa.
+	implementation 'org.springframework.security:spring-security-oauth2-jose'
 
 	// Database: reactive (R2DBC) access to the permission tables. The gateway uses no JDBC, so the
 	// JDBC driver is not needed, and r2dbc-spi comes with the two below.
@@ -41,7 +42,12 @@ dependencies {
 
 	// Keycloak Admin Client, the Jackson 3 build. It brings RESTEasy 6.2 with a Jackson 3 provider.
 	// RESTEasy 6.2 implements JAX-RS 3.1, so the API stays on 3.1 (Spring Boot would pick 4.0).
-	implementation 'org.keycloak:keycloak-admin-client-jackson3:26.0.13'
+	implementation('org.keycloak:keycloak-admin-client-jackson3:26.0.13') {
+		// The gateway only reads and writes realm roles as JSON. RESTEasy's multipart and XML (JAXB)
+		// providers are not used, nor the mail, MIME and JAXB code-generation jars they bring.
+		exclude group: 'org.jboss.resteasy', module: 'resteasy-multipart-provider'
+		exclude group: 'org.jboss.resteasy', module: 'resteasy-jaxb-provider'
+	}
 	implementation 'jakarta.ws.rs:jakarta.ws.rs-api:3.1.0'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -49,6 +55,11 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
 	testImplementation 'io.projectreactor:reactor-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+configurations.configureEach {
+	// HTTP/3 is not used. Reactor Netty brings its native QUIC codec for five platforms (about 12 MB).
+	exclude group: 'io.netty', module: 'netty-codec-native-quic'
 }
 
 dependencyManagement {

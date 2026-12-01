@@ -15,8 +15,13 @@ Main versions:
   - Extra content after the JSON is refused.
 - The Keycloak admin client is its Jackson 3 build (`keycloak-admin-client-jackson3`), so it no longer
   needs a Jackson 2 `ObjectMapper`.
-- Jackson 2 is still on the classpath only because the auth0 JWT libraries (`java-jwt`, `jwks-rsa`)
-  use it inside. The gateway's own code does not use it.
+- JWT checks use Spring Security's JWT library (`spring-security-oauth2-jose`, on Nimbus JOSE + JWT),
+  without Spring Security's web setup: the gateway's own filters decide access. It checks the
+  signature against the realm's keys (fetched once from `<issuer>/protocol/openid-connect/certs` and
+  kept), the issuer, the audience and the expiry. It replaces the auth0 libraries.
+- The gateway has no Jackson 2 at all.
+- Left out of the build because the gateway does not use them: RESTEasy's multipart and XML providers
+  (and the mail, MIME and JAXB code-generation jars they bring), and Netty's native HTTP/3 codec.
 - Gradle 9 (wrapper 9.9.3), JUnit 6
 
 Gateway settings live under `spring.cloud.gateway.server.webflux.*` (routes, CORS). The old
