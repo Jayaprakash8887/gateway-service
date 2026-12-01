@@ -23,12 +23,6 @@ public final class GatewayConstants {
     public static final String ENDPOINT_TOKEN = "/protocol/openid-connect/token";
     public static final String ENDPOINT_TOKEN_INTROSPECT =
         "/protocol/openid-connect/token/introspect";
-    public static final String ENDPOINT_REALM_TOKEN = "/realms/{realm}" + ENDPOINT_TOKEN;
-
-    // Keycloak Admin REST API (path templates)
-    public static final String ENDPOINT_ADMIN_REALM = "/admin/realms/{realm}";
-    public static final String ENDPOINT_ADMIN_ROLES = ENDPOINT_ADMIN_REALM + "/roles";
-    public static final String ENDPOINT_ADMIN_ROLE = ENDPOINT_ADMIN_ROLES + "/{roleName}";
 
     // Grant types
     public static final String GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials";
@@ -143,6 +137,10 @@ public final class GatewayConstants {
     public static final String NO_PERMISSIONS_IN_DB =
         "No permissions found in database. Using YAML configuration as fallback.";
 
+    public static final String KEYCLOAK_CLIENT_CREATED =
+        "Created Keycloak admin client";
+    public static final String KEYCLOAK_CLIENT_FAILED =
+        "Failed to create Keycloak client. Server: {}, Realm: {}";
     public static final String KEYCLOAK_ROLE_CREATED = "Created new Keycloak role: {}";
     public static final String KEYCLOAK_ROLE_UPDATED = "Updated existing Keycloak role: {}";
     public static final String KEYCLOAK_ROLE_EXISTS =
