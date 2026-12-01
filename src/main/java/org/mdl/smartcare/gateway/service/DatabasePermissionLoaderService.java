@@ -2,25 +2,14 @@ package org.mdl.smartcare.gateway.service;
 
 import java.util.List;
 import java.util.Map;
+import org.mdl.smartcare.gateway.model.ApiPermission;
 import org.mdl.smartcare.gateway.security.PermissionConfig;
-import reactor.core.publisher.Mono;
 
-/** Service interface for loading permissions from database */
+/** Loads the gateway's permissions from the database. */
 public interface DatabasePermissionLoaderService {
 
-  /**
-   * Load permissions from database on application startup
-   *
-   * @return Mono that completes when permissions are loaded
-   */
-  Mono<Void> loadPermissionsFromDatabase();
-
-  /**
-   * Reload permissions from database (can be called manually or via scheduled task)
-   *
-   * @return Mono<Void> for reactive completion
-   */
-  Mono<Void> reloadPermissions();
+  /** Load the permissions from the database. Runs once, when the gateway has started. */
+  void loadPermissionsFromDatabase();
 
   /**
    * Convert database ApiPermission entities to PermissionConfig format
@@ -29,5 +18,5 @@ public interface DatabasePermissionLoaderService {
    * @return Map of permission name to list of PermissionRule
    */
   Map<String, List<PermissionConfig.PermissionRule>> convertToPermissionMappings(
-      java.util.List<org.mdl.smartcare.gateway.model.ApiPermission> apiPermissions);
+      List<ApiPermission> apiPermissions);
 }

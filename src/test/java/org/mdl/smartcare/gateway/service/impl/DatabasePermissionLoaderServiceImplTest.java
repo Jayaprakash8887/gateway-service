@@ -17,7 +17,6 @@ import org.mdl.smartcare.gateway.security.PermissionConfig;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
 class DatabasePermissionLoaderServiceImplTest {
@@ -62,9 +61,10 @@ class DatabasePermissionLoaderServiceImplTest {
     // Arrange
     when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
-        .verifyComplete();
+    // Act
+    databasePermissionLoaderService.loadPermissionsFromDatabase();
+
+    // Assert
 
     verify(permissionConfig).setPermissionMappings(any());
   }
@@ -74,9 +74,10 @@ class DatabasePermissionLoaderServiceImplTest {
     // Arrange
     when(permissionRepository.findAllOrdered()).thenReturn(List.of());
 
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
-        .verifyComplete();
+    // Act
+    databasePermissionLoaderService.loadPermissionsFromDatabase();
+
+    // Assert
 
     verify(permissionConfig, never()).setPermissionMappings(any());
   }
@@ -87,50 +88,17 @@ class DatabasePermissionLoaderServiceImplTest {
     when(permissionRepository.findAllOrdered())
         .thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.loadPermissionsFromDatabase())
-        .verifyComplete();
+    // Act
+    databasePermissionLoaderService.loadPermissionsFromDatabase();
+
+    // Assert
 
     // Should not throw exception, just log error
     verify(permissionConfig, never()).setPermissionMappings(any());
   }
 
-  @Test
-  void testReloadPermissions_WhenPermissionsExist_ShouldReloadSuccessfully() {
-    // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(mockPermissions);
 
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.reloadPermissions()).verifyComplete();
 
-    verify(permissionConfig).setPermissionMappings(any());
-  }
-
-  @Test
-  void testReloadPermissions_WhenNoPermissions_ShouldHandleGracefully() {
-    // Arrange
-    when(permissionRepository.findAllOrdered()).thenReturn(List.of());
-
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.reloadPermissions()).verifyComplete();
-
-    verify(permissionConfig, never()).setPermissionMappings(any());
-  }
-
-  @Test
-  void testReloadPermissions_WhenError_ShouldHandleGracefully() {
-    // Arrange
-    when(permissionRepository.findAllOrdered())
-        .thenThrow(new RuntimeException("Database error"));
-
-    // Act & Assert
-    StepVerifier.create(databasePermissionLoaderService.reloadPermissions())
-        .expectComplete()
-        .verify();
-
-    // Should not throw exception, just log error
-    verify(permissionConfig, never()).setPermissionMappings(any());
-  }
 
   @Test
   void testConvertToPermissionMappings_ShouldGroupByPermissionName() {

@@ -1,7 +1,9 @@
 package org.mdl.smartcare.gateway.service.impl;
 
-import java.util.ArrayList;
-import java.util.HashMap;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
+
 import java.util.List;
 import java.util.Map;
 import org.mdl.smartcare.gateway.model.ApiPermission;
@@ -10,12 +12,9 @@ import org.mdl.smartcare.gateway.security.PermissionConfig;
 import org.mdl.smartcare.gateway.service.DatabasePermissionLoaderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 @Service
 public class DatabasePermissionLoaderServiceImpl implements DatabasePermissionLoaderService {
@@ -23,109 +22,56 @@ public class DatabasePermissionLoaderServiceImpl implements DatabasePermissionLo
   private static final Logger logger =
       LoggerFactory.getLogger(DatabasePermissionLoaderServiceImpl.class);
 
-  @Autowired private ApiPermissionRepository permissionRepository;
+  private final ApiPermissionRepository permissionRepository;
+  private final PermissionConfig permissionConfig;
 
-  @Autowired private PermissionConfig permissionConfig;
-
-  @EventListener(ApplicationReadyEvent.class)
-  public void onApplicationReady() {
-    loadPermissionsFromDatabase().subscribe();
+  public DatabasePermissionLoaderServiceImpl(
+      ApiPermissionRepository permissionRepository, PermissionConfig permissionConfig) {
+    this.permissionRepository = permissionRepository;
+    this.permissionConfig = permissionConfig;
   }
 
+  /**
+   * Loads the permissions from the database once the gateway has started. When the table is empty,
+   * or the read fails, the permissions from the YAML configuration stay in use.
+   */
   @Override
-  public Mono<Void> loadPermissionsFromDatabase() {
+  @EventListener(ApplicationReadyEvent.class)
+  public void loadPermissionsFromDatabase() {
     logger.info("Loading permissions from database...");
+    List<ApiPermission> permissions;
+    try {
+      permissions = permissionRepository.findAllOrdered();
+    } catch (RuntimeException e) {
+      logger.error("Failed to load permissions from database. Using YAML configuration as fallback.", e);
+      return;
+    }
+    if (permissions.isEmpty()) {
+      logger.warn("No permissions found in database. Using YAML configuration as fallback.");
+      return;
+    }
 
-    return Mono.fromCallable(permissionRepository::findAllOrdered)
-        .subscribeOn(Schedulers.boundedElastic())
-        .doOnSuccess(
-            permissions -> {
-              if (permissions.isEmpty()) {
-                logger.warn(
-                    "No permissions found in database. Using YAML configuration as fallback.");
-                return;
-              }
-
-              Map<String, List<PermissionConfig.PermissionRule>> permissionMappings =
-                  convertToPermissionMappings(permissions);
-
-              permissionConfig.setPermissionMappings(permissionMappings);
-
-              logger.info(
-                  "Successfully loaded {} permissions from database covering {} unique permission names",
-                  permissions.size(),
-                  permissionMappings.size());
-
-              // Log summary
-              permissionMappings.forEach(
-                  (permName, rules) -> {
-                    logger.debug("Permission '{}' has {} rules", permName, rules.size());
-                  });
-            })
-        .doOnError(
-            error -> {
-              logger.error(
-                  "Failed to load permissions from database. Using YAML configuration as fallback.",
-                  error);
-            })
-        .onErrorResume(
-            error -> {
-              // On error, keep existing YAML configuration
-              return Mono.empty();
-            })
-        .then();
+    Map<String, List<PermissionConfig.PermissionRule>> permissionMappings =
+        convertToPermissionMappings(permissions);
+    permissionConfig.setPermissionMappings(permissionMappings);
+    logger.info(
+        "Successfully loaded {} permissions from database covering {} unique permission names",
+        permissions.size(),
+        permissionMappings.size());
   }
 
+  /** Groups the rows by permission name; each row becomes one rule (HTTP method + URI pattern). */
   @Override
   public Map<String, List<PermissionConfig.PermissionRule>> convertToPermissionMappings(
       List<ApiPermission> apiPermissions) {
-
-    Map<String, List<PermissionConfig.PermissionRule>> mappings = new HashMap<>();
-
-    for (ApiPermission apiPermission : apiPermissions) {
-      String permissionName = apiPermission.getPermissionName();
-
-      // Create PermissionRule
-      PermissionConfig.PermissionRule rule = new PermissionConfig.PermissionRule();
-      rule.setMethod(apiPermission.getHttpMethod());
-      rule.setUri(apiPermission.getUriPattern());
-
-      // Add to mappings
-      mappings.computeIfAbsent(permissionName, k -> new ArrayList<>()).add(rule);
-    }
-
-    return mappings;
+    return apiPermissions.stream()
+        .collect(groupingBy(ApiPermission::getPermissionName, mapping(this::toRule, toList())));
   }
 
-  @Override
-  public Mono<Void> reloadPermissions() {
-    logger.info("Manually reloading permissions from database...");
-
-    return Mono.fromCallable(permissionRepository::findAllOrdered)
-        .subscribeOn(Schedulers.boundedElastic())
-        .doOnSuccess(
-            permissions -> {
-              if (permissions.isEmpty()) {
-                logger.warn("No permissions found in database during reload.");
-                return;
-              }
-
-              Map<String, List<PermissionConfig.PermissionRule>> permissionMappings =
-                  convertToPermissionMappings(permissions);
-
-              permissionConfig.setPermissionMappings(permissionMappings);
-
-              logger.info("Successfully reloaded {} permissions from database", permissions.size());
-            })
-        .doOnError(
-            error -> {
-              logger.error("Failed to reload permissions from database", error);
-            })
-        .onErrorResume(
-            error -> {
-              // On error, keep existing configuration
-              return Mono.empty();
-            })
-        .then();
+  private PermissionConfig.PermissionRule toRule(ApiPermission apiPermission) {
+    PermissionConfig.PermissionRule rule = new PermissionConfig.PermissionRule();
+    rule.setMethod(apiPermission.getHttpMethod());
+    rule.setUri(apiPermission.getUriPattern());
+    return rule;
   }
 }
