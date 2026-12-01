@@ -6,8 +6,13 @@ Main versions:
 
 - Spring Boot 4.2 (Spring Framework 7.1)
 - Spring Cloud 2026.0, with Spring Cloud Gateway 5.1 (WebFlux server)
-- Jackson 3 for the gateway's own JSON. It keeps Jackson 2's defaults
-  (`spring.jackson.use-jackson2-defaults: true`), so the JSON output is the same as before.
+- Jackson 3 for the gateway's own JSON, with Jackson 3's defaults. The gateway passes the bodies it
+  routes on as they are. For the JSON it reads and writes itself:
+  - The fields of a Java class are written sorted A-Z. The gateway's own answers are maps, so this
+    does not change them.
+  - A `null` for a number or true/false field is refused. Before, it became 0 or false. For example,
+    a Keycloak token answer with `"expires_in": null` now fails the token exchange.
+  - Extra content after the JSON is refused.
 - The Keycloak admin client is its Jackson 3 build (`keycloak-admin-client-jackson3`), so it no longer
   needs a Jackson 2 `ObjectMapper`.
 - Jackson 2 is still on the classpath only because the auth0 JWT libraries (`java-jwt`, `jwks-rsa`)

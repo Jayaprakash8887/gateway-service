@@ -5,11 +5,6 @@ spring:
   application:
     name: gateway-service
 
-  # Spring Boot 4 uses Jackson 3. Keep Jackson 2's defaults so the JSON the gateway writes does not change
-  # (Jackson 3 would otherwise sort properties alphabetically, among other changes).
-  jackson:
-    use-jackson2-defaults: true
-
   # Database Configuration
   r2dbc:
     url: ${DATABASE_URL:r2dbc:postgresql://localhost:5432/admin_service}
