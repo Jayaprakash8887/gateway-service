@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import jakarta.ws.rs.NotFoundException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.keycloak.admin.client.resource.RoleResource;
-import org.keycloak.admin.client.resource.RolesResource;
-import org.keycloak.representations.idm.RoleRepresentation;
 import org.mdl.smartcare.gateway.config.KeycloakConfig;
+import org.mdl.smartcare.gateway.keycloak.KeycloakAdminClient;
+import org.mdl.smartcare.gateway.keycloak.KeycloakRole;
+import org.mdl.smartcare.gateway.service.KeycloakAdminService.RoleInfo;
+import org.mdl.smartcare.gateway.service.KeycloakAdminService.SyncResult;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,56 +24,31 @@ class KeycloakAdminServiceImplTest {
 
   @Mock private KeycloakConfig keycloakConfig;
 
+  @Mock private KeycloakAdminClient keycloakAdminClient;
+
   @InjectMocks private KeycloakAdminServiceImpl keycloakAdminService;
-
-  @Mock private RolesResource rolesResource;
-
-  @Mock private RoleResource roleResource;
 
   @BeforeEach
   void setUp() {
-    lenient().when(keycloakConfig.getServerUrl()).thenReturn("https://keycloak.test.org");
-    lenient().when(keycloakConfig.getRealm()).thenReturn("master");
     lenient().when(keycloakConfig.getTargetRealm()).thenReturn("test-realm");
-    lenient().when(keycloakConfig.getClientId()).thenReturn("admin-cli");
-    lenient().when(keycloakConfig.getUsername()).thenReturn("admin");
-    lenient().when(keycloakConfig.getPassword()).thenReturn("password");
-  }
-
-  @Test
-  void usesServiceAccount_whenAClientSecretIsSet() {
-    when(keycloakConfig.getClientSecret()).thenReturn("a-secret");
-
-    assertTrue(keycloakAdminService.usesServiceAccount());
-  }
-
-  @Test
-  void usesUsernameAndPassword_whenNoClientSecretIsSet() {
-    when(keycloakConfig.getClientSecret()).thenReturn("  ");
-
-    assertFalse(keycloakAdminService.usesServiceAccount());
   }
 
   @Test
   void testCreateOrUpdateRealmRole_WhenRoleExists_ShouldUpdateDescription() {
     // Arrange
     String roleName = "USER_READ";
-    String description = "Updated description";
-    RoleRepresentation existingRole = new RoleRepresentation();
-    existingRole.setName(roleName);
-    existingRole.setDescription("Old description");
-
-    when(rolesResource.get(roleName)).thenReturn(roleResource);
-    when(roleResource.toRepresentation()).thenReturn(existingRole);
-    doNothing().when(roleResource).update(any(RoleRepresentation.class));
+    KeycloakRole existingRole =
+        new KeycloakRole(roleName, "Old description", Map.of("k", List.of("v")));
+    when(keycloakAdminClient.findRealmRole(roleName)).thenReturn(Optional.of(existingRole));
 
     // Act
-    boolean result =
-        keycloakAdminService.createOrUpdateRealmRole(roleName, description, rolesResource);
+    boolean result = keycloakAdminService.createOrUpdateRealmRole(roleName, "Updated description");
 
-    // Assert
+    // Assert: only the description changes, the role's other fields are sent back as they were
     assertTrue(result);
-    verify(roleResource).update(any(RoleRepresentation.class));
+    verify(keycloakAdminClient)
+        .updateRealmRole(roleName, existingRole.withDescription("Updated description"));
+    verify(keycloakAdminClient, never()).createRealmRole(any());
   }
 
   @Test
@@ -78,20 +56,15 @@ class KeycloakAdminServiceImplTest {
     // Arrange
     String roleName = "USER_READ";
     String description = "Same description";
-    RoleRepresentation existingRole = new RoleRepresentation();
-    existingRole.setName(roleName);
-    existingRole.setDescription(description);
-
-    when(rolesResource.get(roleName)).thenReturn(roleResource);
-    when(roleResource.toRepresentation()).thenReturn(existingRole);
+    when(keycloakAdminClient.findRealmRole(roleName))
+        .thenReturn(Optional.of(KeycloakRole.of(roleName, description)));
 
     // Act
-    boolean result =
-        keycloakAdminService.createOrUpdateRealmRole(roleName, description, rolesResource);
+    boolean result = keycloakAdminService.createOrUpdateRealmRole(roleName, description);
 
     // Assert
     assertTrue(result);
-    verify(roleResource, never()).update(any(RoleRepresentation.class));
+    verify(keycloakAdminClient, never()).updateRealmRole(anyString(), any());
   }
 
   @Test
@@ -99,38 +72,87 @@ class KeycloakAdminServiceImplTest {
     // Arrange
     String roleName = "NEW_ROLE";
     String description = "New role description";
-
-    when(rolesResource.get(roleName)).thenReturn(roleResource);
-    when(roleResource.toRepresentation()).thenThrow(new NotFoundException("Role not found"));
-    doNothing().when(rolesResource).create(any(RoleRepresentation.class));
+    when(keycloakAdminClient.findRealmRole(roleName)).thenReturn(Optional.empty());
 
     // Act
-    boolean result =
-        keycloakAdminService.createOrUpdateRealmRole(roleName, description, rolesResource);
+    boolean result = keycloakAdminService.createOrUpdateRealmRole(roleName, description);
 
     // Assert
     assertTrue(result);
-    verify(rolesResource).create(any(RoleRepresentation.class));
+    verify(keycloakAdminClient).createRealmRole(KeycloakRole.of(roleName, description));
   }
 
   @Test
   void testCreateOrUpdateRealmRole_WhenCreateFails_ShouldReturnFalse() {
     // Arrange
     String roleName = "NEW_ROLE";
-    String description = "New role description";
-
-    when(rolesResource.get(roleName)).thenReturn(roleResource);
-    when(roleResource.toRepresentation()).thenThrow(new NotFoundException("Role not found"));
-    doThrow(new RuntimeException("Create failed"))
-        .when(rolesResource)
-        .create(any(RoleRepresentation.class));
+    when(keycloakAdminClient.findRealmRole(roleName)).thenReturn(Optional.empty());
+    doThrow(new RuntimeException("Create failed")).when(keycloakAdminClient).createRealmRole(any());
 
     // Act
-    boolean result =
-        keycloakAdminService.createOrUpdateRealmRole(roleName, description, rolesResource);
+    boolean result = keycloakAdminService.createOrUpdateRealmRole(roleName, "New role description");
 
     // Assert
     assertFalse(result);
-    verify(rolesResource).create(any(RoleRepresentation.class));
+  }
+
+  @Test
+  void syncRolesToKeycloak_deletesOnlyRolesThatAreNotInTheDatabaseAndAreNotSystemRoles() {
+    when(keycloakAdminClient.findRealmRole(anyString())).thenReturn(Optional.empty());
+    when(keycloakAdminClient.listRealmRoles())
+        .thenReturn(
+            List.of(
+                KeycloakRole.of("USER_READ", null),
+                KeycloakRole.of("OLD_ROLE", null),
+                KeycloakRole.of("default-roles-test-realm", null),
+                KeycloakRole.of("offline_access", null),
+                KeycloakRole.of("uma_authorization", null)));
+
+    SyncResult result =
+        keycloakAdminService.syncRolesToKeycloak(List.of(new RoleInfo("USER_READ", "Allows: x")));
+
+    assertEquals(1, result.getSuccessCount());
+    assertEquals(0, result.getFailureCount());
+    assertEquals(1, result.getDeletedCount());
+    verify(keycloakAdminClient).deleteRealmRole("OLD_ROLE");
+    verify(keycloakAdminClient, times(1)).deleteRealmRole(anyString());
+  }
+
+  @Test
+  void syncRolesToKeycloak_failsWhenKeycloakCannotBeRead() {
+    when(keycloakAdminClient.findRealmRole(anyString()))
+        .thenThrow(new IllegalStateException("Keycloak is down"));
+
+    List<RoleInfo> roles = List.of(new RoleInfo("USER_READ", "Allows: x"));
+    RuntimeException e =
+        assertThrows(RuntimeException.class, () -> keycloakAdminService.syncRolesToKeycloak(roles));
+    assertTrue(e.getMessage().contains("Keycloak is down"));
+  }
+
+  @Test
+  void getAllRealmRoles_returnsTheRoleNames() {
+    when(keycloakAdminClient.listRealmRoles())
+        .thenReturn(List.of(KeycloakRole.of("A", null), KeycloakRole.of("B", null)));
+
+    assertEquals(List.of("A", "B"), keycloakAdminService.getAllRealmRoles());
+  }
+
+  @Test
+  void getAllRealmRoles_returnsNoRolesWhenKeycloakFails() {
+    when(keycloakAdminClient.listRealmRoles()).thenThrow(new IllegalStateException("down"));
+
+    assertEquals(List.of(), keycloakAdminService.getAllRealmRoles());
+  }
+
+  @Test
+  void testConnection_isTrueWhenKeycloakAnswers() {
+    assertTrue(keycloakAdminService.testConnection());
+  }
+
+  @Test
+  void testConnection_isFalseWhenKeycloakFails() {
+    doThrow(new IllegalStateException("down")).when(keycloakAdminClient).checkConnection();
+
+    assertFalse(keycloakAdminService.testConnection());
   }
 }

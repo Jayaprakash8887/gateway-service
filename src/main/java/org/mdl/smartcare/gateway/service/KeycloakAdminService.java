@@ -6,17 +6,13 @@ import java.util.List;
 public interface KeycloakAdminService {
 
   /**
-   * Create or update a realm role in Keycloak (idempotent)
+   * Create or update a realm role of the target realm in Keycloak (idempotent)
    *
    * @param roleName Role name (permission name)
    * @param description Role description
-   * @param rolesResource Keycloak roles resource
    * @return true if created/updated, false on error
    */
-  boolean createOrUpdateRealmRole(
-      String roleName,
-      String description,
-      org.keycloak.admin.client.resource.RolesResource rolesResource);
+  boolean createOrUpdateRealmRole(String roleName, String description);
 
   /**
    * Sync multiple roles to Keycloak (create, update, and delete)

@@ -1,25 +1,14 @@
 package org.mdl.smartcare.gateway.service.impl;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.client.ClientBuilder;
-import jakarta.ws.rs.ext.ContextResolver;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import org.jboss.resteasy.client.jaxrs.ResteasyClient;
-import org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder;
-import org.jboss.resteasy.plugins.providers.jackson.ResteasyJackson2Provider;
-import org.keycloak.OAuth2Constants;
-import org.keycloak.admin.client.Keycloak;
-import org.keycloak.admin.client.KeycloakBuilder;
-import org.keycloak.admin.client.resource.RealmResource;
-import org.keycloak.admin.client.resource.RolesResource;
-import org.keycloak.representations.idm.RoleRepresentation;
 import org.mdl.smartcare.gateway.config.KeycloakConfig;
 import org.mdl.smartcare.gateway.constants.GatewayConstants;
+import org.mdl.smartcare.gateway.keycloak.KeycloakAdminClient;
+import org.mdl.smartcare.gateway.keycloak.KeycloakRole;
 import org.mdl.smartcare.gateway.service.KeycloakAdminService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,89 +22,31 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
 
   @Autowired private KeycloakConfig keycloakConfig;
 
-  /**
-   * Get Keycloak admin client instance with custom ObjectMapper to ignore unknown properties
-   *
-   * @return Keycloak instance
-   */
-  private Keycloak getKeycloakClient() {
-    try {
-      // Configure Jackson ObjectMapper to ignore unknown properties (version
-      // compatibility).
-      // This stays on Jackson 2 (com.fasterxml.jackson) on purpose: the Keycloak admin client
-      // and RESTEasy's ResteasyJackson2Provider only work with a Jackson 2 ObjectMapper.
-      // The rest of the gateway uses Spring Boot's Jackson 3 mapper.
-      ObjectMapper objectMapper = new ObjectMapper();
-      objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-      objectMapper.configure(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES, false);
-
-      // Create RESTEasy Jackson2 provider with the configured ObjectMapper
-      ResteasyJackson2Provider resteasyProvider = new ResteasyJackson2Provider();
-      resteasyProvider.setMapper(objectMapper);
-
-      // Create a ContextResolver for ObjectMapper
-      ContextResolver<ObjectMapper> contextResolver =
-          new ContextResolver<ObjectMapper>() {
-            @Override
-            public ObjectMapper getContext(Class<?> type) {
-              return objectMapper;
-            }
-          };
-
-      // Create Resteasy client with Jackson provider and context resolver
-      ResteasyClientBuilder clientBuilder = (ResteasyClientBuilder) ClientBuilder.newBuilder();
-      clientBuilder.register(resteasyProvider);
-      clientBuilder.register(contextResolver);
-
-      ResteasyClient resteasyClient = clientBuilder.build();
-
-      // Build Keycloak client
-      Keycloak keycloak = keycloakBuilder().resteasyClient(resteasyClient).build();
-
-      logger.info(GatewayConstants.LogMessages.KEYCLOAK_CLIENT_CREATED);
-      return keycloak;
-    } catch (Exception e) {
-      logger.error(
-          GatewayConstants.LogMessages.KEYCLOAK_CLIENT_FAILED,
-          keycloakConfig.getServerUrl(),
-          keycloakConfig.getRealm(),
-          e);
-      throw new RuntimeException("Failed to connect to Keycloak: " + e.getMessage(), e);
-    }
-  }
+  @Autowired private KeycloakAdminClient keycloakAdminClient;
 
   @Override
-  public boolean createOrUpdateRealmRole(
-      String roleName, String description, RolesResource rolesResource) {
+  public boolean createOrUpdateRealmRole(String roleName, String description) {
+    // Idempotency check: update the role when it exists, create it when it does not.
+    Optional<KeycloakRole> existingRole = keycloakAdminClient.findRealmRole(roleName);
 
-    try {
-      // Try to get existing role (idempotency check)
-      RoleRepresentation existingRole = rolesResource.get(roleName).toRepresentation();
-
-      // Role exists, update description if different
-      if (!description.equals(existingRole.getDescription())) {
-        existingRole.setDescription(description);
-        rolesResource.get(roleName).update(existingRole);
+    if (existingRole.isPresent()) {
+      if (!description.equals(existingRole.get().description())) {
+        keycloakAdminClient.updateRealmRole(
+            roleName, existingRole.get().withDescription(description));
         logger.info(GatewayConstants.LogMessages.KEYCLOAK_ROLE_UPDATED, roleName);
-        return true;
       } else {
         logger.info(GatewayConstants.LogMessages.KEYCLOAK_ROLE_EXISTS, roleName);
-        return true;
       }
-    } catch (NotFoundException e) {
-      // Role doesn't exist, create it
-      RoleRepresentation newRole = new RoleRepresentation();
-      newRole.setName(roleName);
-      newRole.setDescription(description);
+      return true;
+    }
 
-      try {
-        rolesResource.create(newRole);
-        logger.info(GatewayConstants.LogMessages.KEYCLOAK_ROLE_CREATED, roleName);
-        return true;
-      } catch (Exception createEx) {
-        logger.error("Failed to create Keycloak role: {}", roleName, createEx);
-        return false;
-      }
+    try {
+      keycloakAdminClient.createRealmRole(KeycloakRole.of(roleName, description));
+      logger.info(GatewayConstants.LogMessages.KEYCLOAK_ROLE_CREATED, roleName);
+      return true;
+    } catch (Exception createEx) {
+      logger.error("Failed to create Keycloak role: {}", roleName, createEx);
+      return false;
     }
   }
 
@@ -126,15 +57,11 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
     int deletedCount = 0;
     List<String> failedRoles = new ArrayList<>();
 
-    try (Keycloak keycloak = getKeycloakClient()) {
-      RealmResource realmResource = keycloak.realm(keycloakConfig.getTargetRealm());
-      RolesResource rolesResource = realmResource.roles();
-
+    try {
       // Step 1: Create or update roles from database
       logger.info("Step 1: Creating/updating {} roles in Keycloak...", roles.size());
       for (RoleInfo roleInfo : roles) {
-        boolean success =
-            createOrUpdateRealmRole(roleInfo.getName(), roleInfo.getDescription(), rolesResource);
+        boolean success = createOrUpdateRealmRole(roleInfo.getName(), roleInfo.getDescription());
         if (success) {
           successCount++;
         } else {
@@ -145,7 +72,7 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
 
       // Step 2: Delete roles that exist in Keycloak but not in database
       logger.info("Step 2: Checking for roles to delete in Keycloak...");
-      deletedCount = deleteRolesNotInDatabase(rolesResource, roles);
+      deletedCount = deleteRolesNotInDatabase(roles);
 
       logger.info(GatewayConstants.LogMessages.KEYCLOAK_SYNC_COMPLETED, successCount, failureCount);
       return new SyncResult(successCount, failureCount, deletedCount, failedRoles);
@@ -157,54 +84,17 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
   }
 
   /**
-   * Choose how the gateway logs in to Keycloak.
-   *
-   * <ul>
-   *   <li>A client secret is set: log in as the service account of that client (client credentials).
-   *       This is the preferred way. The account lives in the target realm and has only the rights it
-   *       was given there.
-   *   <li>No client secret: log in as a Keycloak user with username and password. This is the old
-   *       way. It is usually the admin of the master realm, who can change every realm.
-   * </ul>
-   */
-  KeycloakBuilder keycloakBuilder() {
-    KeycloakBuilder keycloakBuilder =
-        KeycloakBuilder.builder()
-            .serverUrl(keycloakConfig.getServerUrl())
-            .realm(keycloakConfig.getRealm())
-            .clientId(keycloakConfig.getClientId());
-
-    if (usesServiceAccount()) {
-      return keycloakBuilder
-          .grantType(OAuth2Constants.CLIENT_CREDENTIALS)
-          .clientSecret(keycloakConfig.getClientSecret());
-    }
-    logger.warn(
-        "Keycloak login uses a username and password. Set keycloak.admin.client-secret to use a"
-            + " service account of the target realm instead.");
-    return keycloakBuilder
-        .grantType(OAuth2Constants.PASSWORD)
-        .username(keycloakConfig.getUsername())
-        .password(keycloakConfig.getPassword());
-  }
-
-  boolean usesServiceAccount() {
-    return keycloakConfig.getClientSecret() != null && !keycloakConfig.getClientSecret().isBlank();
-  }
-
-  /**
    * Delete realm roles that exist in Keycloak but not in database
    *
-   * @param rolesResource Keycloak roles resource
    * @param databaseRoles List of roles from database
    * @return Number of roles deleted
    */
-  private int deleteRolesNotInDatabase(RolesResource rolesResource, List<RoleInfo> databaseRoles) {
+  private int deleteRolesNotInDatabase(List<RoleInfo> databaseRoles) {
     int deletedCount = 0;
 
     try {
       // Get all current roles from Keycloak
-      List<RoleRepresentation> keycloakRoles = rolesResource.list();
+      List<KeycloakRole> keycloakRoles = keycloakAdminClient.listRealmRoles();
 
       // Build set of database role names for quick lookup
       Set<String> databaseRoleNames = new HashSet<>();
@@ -221,8 +111,8 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
               GatewayConstants.Keycloak.ROLE_UMA_AUTHORIZATION);
 
       // Delete roles that are in Keycloak but not in database (and not system roles)
-      for (RoleRepresentation keycloakRole : keycloakRoles) {
-        String roleName = keycloakRole.getName();
+      for (KeycloakRole keycloakRole : keycloakRoles) {
+        String roleName = keycloakRole.name();
 
         // Skip system roles
         if (systemRoles.contains(roleName)) {
@@ -239,7 +129,7 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
         // If role exists in Keycloak but not in database, delete it
         if (!databaseRoleNames.contains(roleName)) {
           try {
-            rolesResource.deleteRole(roleName);
+            keycloakAdminClient.deleteRealmRole(roleName);
             logger.info(GatewayConstants.LogMessages.KEYCLOAK_ROLE_DELETED, roleName);
             deletedCount++;
           } catch (Exception deleteEx) {
@@ -266,13 +156,10 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
 
   @Override
   public List<String> getAllRealmRoles() {
-    try (Keycloak keycloak = getKeycloakClient()) {
-      RealmResource realmResource = keycloak.realm(keycloakConfig.getTargetRealm());
-      List<RoleRepresentation> roles = realmResource.roles().list();
-
+    try {
       List<String> roleNames = new ArrayList<>();
-      for (RoleRepresentation role : roles) {
-        roleNames.add(role.getName());
+      for (KeycloakRole role : keycloakAdminClient.listRealmRoles()) {
+        roleNames.add(role.name());
       }
 
       logger.info("Retrieved {} realm roles from Keycloak", roleNames.size());
@@ -285,9 +172,8 @@ public class KeycloakAdminServiceImpl implements KeycloakAdminService {
 
   @Override
   public boolean testConnection() {
-    try (Keycloak keycloak = getKeycloakClient()) {
-      RealmResource realmResource = keycloak.realm(keycloakConfig.getRealm());
-      realmResource.toRepresentation(); // This will throw if connection fails
+    try {
+      keycloakAdminClient.checkConnection(); // This will throw if connection fails
       logger.info("Keycloak connection test successful");
       return true;
     } catch (Exception e) {

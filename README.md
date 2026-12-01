@@ -8,8 +8,10 @@ Main versions:
 - Spring Cloud 2025.1, with Spring Cloud Gateway 5.0 (WebFlux server)
 - Jackson 3 for the gateway's own JSON. It keeps Jackson 2's defaults
   (`spring.jackson.use-jackson2-defaults: true`), so the JSON output is the same as before.
-- The Keycloak admin client still uses Jackson 2. It needs it, so `KeycloakAdminServiceImpl` keeps a
-  Jackson 2 `ObjectMapper`.
+- Keycloak roles are read and changed through the Keycloak Admin REST API with Spring's `RestClient`
+  (`KeycloakAdminClient`). The gateway no longer uses the Keycloak admin client library or RESTEasy.
+- Jackson 2 is still on the classpath only because the auth0 JWT libraries (`java-jwt`, `jwks-rsa`)
+  use it inside. The gateway's own code does not use it.
 - Gradle 9 (wrapper 9.9.3), JUnit 6
 
 Gateway settings live under `spring.cloud.gateway.server.webflux.*` (routes, CORS). The old
