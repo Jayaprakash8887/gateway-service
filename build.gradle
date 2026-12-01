@@ -34,11 +34,10 @@ dependencies {
 	implementation 'com.auth0:java-jwt:4.6.2'
 	implementation 'com.auth0:jwks-rsa:0.24.2'
 
-	// Database dependencies
+	// Database: reactive (R2DBC) access to the permission tables. The gateway uses no JDBC, so the
+	// JDBC driver is not needed, and r2dbc-spi comes with the two below.
 	implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
 	implementation 'org.postgresql:r2dbc-postgresql'
-	implementation 'org.postgresql:postgresql'
-	implementation 'io.r2dbc:r2dbc-spi'
 
 	// Keycloak Admin Client, the Jackson 3 build. It brings RESTEasy 6.2 with a Jackson 3 provider.
 	// RESTEasy 6.2 implements JAX-RS 3.1, so the API stays on 3.1 (Spring Boot would pick 4.0).
