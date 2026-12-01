@@ -45,6 +45,13 @@ management:
       exposure:
         # Do not add "gateway" here. That endpoint can read and change the routes without a login.
         include: health,info
+  health:
+    # The database is not part of the health status. The gateway needs it only at startup and on
+    # the permission refresh; while it is down, the gateway keeps serving with the permissions it
+    # has. A DOWN health here would make Kubernetes restart the pod, and without the database the
+    # new pod would not start.
+    db:
+      enabled: false
 
 logging:
   level:
