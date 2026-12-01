@@ -1,6 +1,6 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.0.10'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'jacoco'
 	id 'org.sonarqube' version '7.6.0.18749'
@@ -22,8 +22,8 @@ repositories {
 }
 
 ext {
-	// 2025.1.x is the Spring Cloud line for Spring Boot 4.0. It brings Spring Cloud Gateway 5.0.x.
-	set('springCloudVersion', "2025.1.5")
+	// 2026.0.x is the Spring Cloud line for Spring Boot 4.2. It brings Spring Cloud Gateway 5.1.x.
+	set('springCloudVersion', "2026.0.0")
 }
 
 dependencies {
