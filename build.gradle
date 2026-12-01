@@ -39,7 +39,6 @@ dependencies {
 	// permission sync. H2 runs the repository test.
 	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
 	runtimeOnly 'org.postgresql:postgresql'
-	testRuntimeOnly 'com.h2database:h2'
 
 	// Keycloak Admin Client, the Jackson 3 build. It brings RESTEasy 6.2 with a Jackson 3 provider.
 	// The JAX-RS API comes with it; Spring Boot manages its version (4.0). KeycloakAdminClientJsonTest
@@ -56,6 +55,7 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
 	testImplementation 'io.projectreactor:reactor-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	testRuntimeOnly 'com.h2database:h2'
 }
 
 configurations.configureEach {
