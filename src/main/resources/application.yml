@@ -12,22 +12,12 @@ spring:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:admin_service}
     username: ${DATABASE_USERNAME:opensrp}
     password: ${DATABASE_PASSWORD:opensrp123}
-    hikari:
-      # Two reads now and then: a small pool that holds no idle connection.
-      maximum-pool-size: 2
-      minimum-idle: 0
 
+  # The gateway does not start without the database: Hibernate connects at startup.
   jpa:
     hibernate:
       ddl-auto: none
     open-in-view: false
-    # The gateway must start even when the database is down (it then uses the YAML permissions).
-    # So Hibernate is told the database product and does not read database metadata at startup.
-    properties:
-      jakarta.persistence.database-product-name: PostgreSQL
-      hibernate:
-        boot:
-          allow_jdbc_metadata_access: false
   
   cloud:
     gateway:

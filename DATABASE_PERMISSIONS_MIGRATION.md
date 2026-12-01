@@ -70,8 +70,7 @@ manifests pass to the gateway. Like the other services, `SPRING_DATASOURCE_URL` 
 
 The gateway reads the table with Spring Data JPA, like the other services. It reads only at startup
 and on the permission sync. The read blocks, so it runs on a worker thread, not on the WebFlux event
-loop. Hibernate is told the database product and does not read database metadata at startup, so the gateway
-still starts when the database is down (it then uses the YAML permissions).
+loop. The gateway does not start without the database: Hibernate connects to it at startup.
 
 **Environment Variables:**
 ```bash
@@ -136,7 +135,7 @@ DATABASE_PASSWORD=opensrp123 \
 ### Startup Flow
 
 1. **Application starts** → `GatewayServiceApplication.main()`
-2. **Spring Boot initializes** → JPA and the connection pool are set up (they connect on the first read)
+2. **Spring Boot initializes** → JPA connects to the database (startup fails if it cannot)
 3. **`ApplicationReadyEvent` fired** → `DatabasePermissionLoader.loadPermissionsFromDatabase()`
 4. **Permissions loaded** → Converted to `PermissionConfig` format
 5. **Authorization active** → `AuthorizationService` uses loaded permissions

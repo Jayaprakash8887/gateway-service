@@ -10,12 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
 /** The entity mapping and the ordered query, on H2 with a table made from the entity. */
-@DataJpaTest(
-    properties = {
-      "spring.jpa.hibernate.ddl-auto=create-drop",
-      "spring.jpa.properties.jakarta.persistence.database-product-name=H2",
-      "spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=true"
-    })
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 class ApiPermissionRepositoryTest {
 
   @Autowired private ApiPermissionRepository repository;
