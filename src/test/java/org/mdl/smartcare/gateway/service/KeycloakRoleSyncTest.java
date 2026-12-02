@@ -57,8 +57,7 @@ class KeycloakRoleSyncTest {
                 "cce",
                 "gateway-role-sync",
                 "secret",
-                "gateway-service",
-                false));
+                "gateway-service"));
   }
 
   @AfterEach
@@ -118,7 +117,7 @@ class KeycloakRoleSyncTest {
 
   @Test
   void aMissingRolesClientIsLoggedNotThrown() {
-    new KeycloakRoleSync(keycloak, "cce", "no-such-client", false).sync(permissions("A", "GET /a"));
+    new KeycloakRoleSync(keycloak, "cce", "no-such-client").sync(permissions("A", "GET /a"));
 
     assertThat(roles).isEmpty();
   }
@@ -148,20 +147,9 @@ class KeycloakRoleSyncTest {
   }
 
   @Test
-  void aRemovedPermissionKeepsItsRoleByDefault() {
-    KeycloakRoleSync sync = sync();
-    sync.sync(permissions("A", "GET /a", "B", "GET /b"));
-
-    sync.sync(permissions("A", "GET /a"));
-
-    assertThat(roles).containsKeys("A", "B");
-    assertThat(calls).noneMatch(c -> c.startsWith("DELETE"));
-  }
-
-  @Test
-  void withDeleteRemovedOnlyTheRolesItCreatedAreDeleted() {
+  void aRemovedPermissionDeletesOnlyARoleItCreated() {
     roles.put("BY_HAND", "made in the admin console");
-    KeycloakRoleSync sync = new KeycloakRoleSync(keycloak, "cce", "gateway-service", true);
+    KeycloakRoleSync sync = sync();
     sync.sync(permissions("A", "GET /a", "B", "GET /b"));
 
     sync.sync(permissions("A", "GET /a"));
@@ -172,7 +160,7 @@ class KeycloakRoleSyncTest {
 
   @Test
   void noPermissionsIsNeverSynced() {
-    KeycloakRoleSync sync = new KeycloakRoleSync(keycloak, "cce", "gateway-service", true);
+    KeycloakRoleSync sync = sync();
     sync.sync(permissions("A", "GET /a"));
     calls.clear();
 
@@ -183,7 +171,7 @@ class KeycloakRoleSyncTest {
   }
 
   private KeycloakRoleSync sync() {
-    return new KeycloakRoleSync(keycloak, "cce", "gateway-service", false);
+    return new KeycloakRoleSync(keycloak, "cce", "gateway-service");
   }
 
   /** Pairs of permission name and "METHOD uri", one rule each. */

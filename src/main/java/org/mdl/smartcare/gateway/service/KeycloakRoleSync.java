@@ -28,10 +28,10 @@ import org.slf4j.LoggerFactory;
  *   <li>It then reads the client's roles, creates the missing ones, and updates a description that
  *       changed (the description lists the permission's HTTP methods and paths). The roles it
  *       creates carry the attribute {@value #MANAGED_BY} = {@value #MANAGED_BY_VALUE}.
- *   <li>Only with {@code deleteRemoved} on, it deletes the roles it created whose permission name
- *       has no rows left. Deleting a role takes it away from every user who has it, so it is off by
- *       default, and roles it did not create (realm import, made by hand) are never deleted. An empty
- *       table is never synced, so emptying the table deletes nothing.
+ *   <li>It deletes the roles it created whose permission name has no rows left. Keycloak then takes
+ *       the role away from every user and group that has it. Roles it did not create (realm import,
+ *       made by hand) are never deleted. An empty table is never synced, so emptying the table
+ *       deletes nothing.
  *   <li>If Keycloak cannot be reached or refuses, it logs the error and tries again on the next
  *       refresh.
  * </ul>
@@ -53,26 +53,24 @@ public class KeycloakRoleSync implements AutoCloseable {
   private final Keycloak keycloak;
   private final String realm;
   private final String rolesClient;
-  private final boolean deleteRemoved;
 
   /** Role name to description, as last written to (or found in) Keycloak. */
   private Map<String, String> synced = Map.of();
 
-  public KeycloakRoleSync(Keycloak keycloak, String realm, String rolesClient, boolean deleteRemoved) {
+  public KeycloakRoleSync(Keycloak keycloak, String realm, String rolesClient) {
     this.keycloak = keycloak;
     this.realm = realm;
     this.rolesClient = rolesClient;
-    this.deleteRemoved = deleteRemoved;
   }
 
   /** A role sync that does nothing: used when the sync is on but has no client secret. */
   public static KeycloakRoleSync off() {
-    return new KeycloakRoleSync(null, null, null, false);
+    return new KeycloakRoleSync(null, null, null);
   }
 
   /** Brings Keycloak's roles in line with {@code permissions} (permission name to its rules). */
   public void sync(Map<String, List<PermissionRule>> permissions) {
-    // No permissions is never synced: with deleteRemoved on it would delete every role it created.
+    // No permissions is never synced: it would delete every role the sync created.
     if (keycloak == null || permissions.isEmpty()) {
       return;
     }
@@ -105,16 +103,14 @@ public class KeycloakRoleSync implements AutoCloseable {
           updated++;
         }
       }
-      if (deleteRemoved) {
-        for (RoleRepresentation role : existing.values()) {
-          if (!wanted.containsKey(role.getName()) && createdBySync(role)) {
-            roles.deleteRole(role.getName());
-            logger.info(
-                "Deleted Keycloak role {}:{}: its permission is no longer in api_permissions",
-                rolesClient,
-                role.getName());
-            deleted++;
-          }
+      for (RoleRepresentation role : existing.values()) {
+        if (!wanted.containsKey(role.getName()) && createdBySync(role)) {
+          roles.deleteRole(role.getName());
+          logger.info(
+              "Deleted Keycloak role {}:{}: its permission is no longer in api_permissions",
+              rolesClient,
+              role.getName());
+          deleted++;
         }
       }
       synced = wanted;

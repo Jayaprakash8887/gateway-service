@@ -12,8 +12,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param clientSecret that client's secret
  * @param rolesClient the client that holds the roles: the gateway reads its roles from the token
  *     claim {@code resource_access.<rolesClient>.roles}
- * @param deleteRemoved also delete the roles the sync created once their permission name has no rows
- *     left in {@code api_permissions}
  */
 @ConfigurationProperties("keycloak.role-sync")
 public record KeycloakRoleSyncProperties(
@@ -22,5 +20,4 @@ public record KeycloakRoleSyncProperties(
     String realm,
     String clientId,
     String clientSecret,
-    String rolesClient,
-    boolean deleteRemoved) {}
+    String rolesClient) {}

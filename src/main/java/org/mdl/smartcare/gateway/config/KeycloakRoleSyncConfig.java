@@ -39,8 +39,7 @@ public class KeycloakRoleSyncConfig {
           "The Keycloak role sync is on, but KEYCLOAK_ROLE_SYNC_CLIENT_SECRET is empty: the Keycloak roles are not synced.");
       return KeycloakRoleSync.off();
     }
-    return new KeycloakRoleSync(
-        newClient(properties), properties.realm(), properties.rolesClient(), properties.deleteRemoved());
+    return new KeycloakRoleSync(newClient(properties), properties.realm(), properties.rolesClient());
   }
 
   /** A Keycloak admin client that logs in as the service account of {@code client-id}. */

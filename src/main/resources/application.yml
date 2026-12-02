@@ -75,9 +75,10 @@ authorization:
 # client role of roles-client in Keycloak, so it can be given to users. The gateway checks right
 # after startup and after each refresh, and calls Keycloak only when the permissions changed: it
 # reads the client's roles, creates the missing ones and updates a changed description. The roles it
-# creates are marked (attribute managed-by=gateway-role-sync). With delete-removed on, it also deletes
-# the marked roles whose permission has no rows left; other roles are never deleted. A failed attempt
-# is tried again on the next refresh.
+# creates are marked (attribute managed-by=gateway-role-sync), and it deletes a marked role once its
+# permission has no rows left (Keycloak takes it away from every user who has it). Other roles are
+# never deleted, and emptying the table deletes nothing. A failed attempt is tried again on the next
+# refresh.
 # The gateway logs in as the service account of client-id. That account needs the realm-management
 # roles view-clients and manage-clients. Without a client secret the sync stays off, with a warning.
 keycloak:
@@ -88,8 +89,6 @@ keycloak:
     client-id: ${KEYCLOAK_ROLE_SYNC_CLIENT_ID:gateway-role-sync}
     client-secret: ${KEYCLOAK_ROLE_SYNC_CLIENT_SECRET:}
     roles-client: ${KEYCLOAK_ROLES_CLIENT_ID:gateway-service}
-    # Deleting a role takes it away from every user who has it, so this is off by default.
-    delete-removed: ${KEYCLOAK_ROLE_SYNC_DELETE_REMOVED:false}
 
 # Inbound HTTP Basic authentication support.
 # When enabled, the gateway exchanges Basic credentials for a Keycloak token

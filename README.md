@@ -124,8 +124,8 @@ permission can be given to users right after its row is added.
 - It creates the roles that are missing, and updates a role's description when it changed. The
   description lists the permission's HTTP methods and paths, e.g. `GET /v1/insights/**`.
 - The roles it creates are marked with the attribute `managed-by` = `gateway-role-sync`.
-- By default it never deletes a role. With `KEYCLOAK_ROLE_SYNC_DELETE_REMOVED=true`, it deletes a
-  role it created once that permission name has no rows left in `api_permissions`. Keycloak then
+- It deletes a role it created once that permission name has no rows left in `api_permissions`.
+  Keycloak then
   removes the role from **every user and group that has it**, and adding the row back later creates
   a new, empty role: the users have to be given it again. Roles it did not create (from the realm
   import or made by hand) are never deleted, and emptying the whole table deletes nothing.
@@ -140,7 +140,6 @@ permission can be given to users right after its row is added.
 | `KEYCLOAK_ROLE_SYNC_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
 | `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | _(empty)_ | That client's secret. While it is empty, the sync stays off and the gateway logs a warning at startup. |
 | `KEYCLOAK_ROLES_CLIENT_ID` | `gateway-service` | The client that holds the roles |
-| `KEYCLOAK_ROLE_SYNC_DELETE_REMOVED` | `false` | Also delete the roles it created once their permission has no rows left |
 
 The client the gateway logs in as needs, in the same realm:
 
