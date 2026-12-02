@@ -1,4 +1,4 @@
--- api_permissions for the tests that start the whole gateway: it does not start without permissions.
+-- api_permissions for the tests that start the whole gateway, as in a real environment.
 CREATE TABLE api_permissions (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     permission_name VARCHAR(100) NOT NULL,

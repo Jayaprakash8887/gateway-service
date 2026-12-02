@@ -42,17 +42,31 @@ class DatabasePermissionLoaderServiceTest {
   }
 
   @Test
-  void startupFailsWhenTheTableIsEmpty() {
+  void startupWithAnEmptyTableStartsWithNoPermissions() {
     when(repository.findAllOrdered()).thenReturn(List.of());
 
-    assertThrows(IllegalStateException.class, loader::loadAtStartup);
+    assertDoesNotThrow(loader::loadAtStartup);
+
+    assertTrue(permissionConfig.getPermissionMappings().isEmpty());
   }
 
   @Test
-  void startupFailsWhenTheTableCannotBeRead() {
-    when(repository.findAllOrdered()).thenThrow(new RuntimeException("database down"));
+  void startupWhenTheTableCannotBeReadStartsWithNoPermissions() {
+    when(repository.findAllOrdered()).thenThrow(new RuntimeException("relation api_permissions does not exist"));
 
-    assertThrows(RuntimeException.class, loader::loadAtStartup);
+    assertDoesNotThrow(loader::loadAtStartup);
+
+    assertTrue(permissionConfig.getPermissionMappings().isEmpty());
+  }
+
+  @Test
+  void permissionsAddedAfterAnEmptyStartAreLoadedByTheRefresh() {
+    when(repository.findAllOrdered()).thenReturn(List.of(), rows());
+    loader.loadAtStartup();
+
+    loader.refresh();
+
+    assertEquals(3, permissionConfig.getPermissionMappings().size());
   }
 
   @Test

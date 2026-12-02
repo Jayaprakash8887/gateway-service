@@ -96,11 +96,12 @@ The permissions are rows of the `api_permissions` table:
 The deploy scripts create and fill the table (`k8s/seeds/api_permissions.sql` in deploy-scripts). The
 gateway only reads it:
 
-- **At startup** it loads every row. If the table cannot be read, or is empty, the gateway does not
-  start: without permissions it would refuse every request.
-- **Right after startup, and then every `PERMISSIONS_REFRESH_INTERVAL`** (default `5m`), it loads
-  them again. So a row added or changed with SQL takes effect within that time, without a restart. If
-  a refresh fails or finds no rows, the gateway keeps the permissions it already has.
+- **At startup, and then every `PERMISSIONS_REFRESH_INTERVAL`** (default `5m`), it loads every row.
+  So a row added or changed with SQL takes effect within that time, without a restart.
+- If a read fails or finds no rows, the gateway keeps the permissions it already has. At startup
+  that is none: the gateway still starts, refuses every request that needs a permission (403), and
+  logs a warning until rows are added. So a new environment can start the gateway first and add the
+  permissions later.
 
 To add a permission:
 

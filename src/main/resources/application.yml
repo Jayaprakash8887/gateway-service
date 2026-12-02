@@ -64,8 +64,9 @@ jwt:
   roles-claim-path: ${JWT_ROLES_CLAIM_PATH:realm_access.roles}
 
 
-# Permission checks. The permissions come from the api_permissions table: loaded at startup (the
-# gateway does not start without them) and reloaded every refresh-interval.
+# Permission checks. The permissions come from the api_permissions table: loaded at startup and
+# every refresh-interval. With none yet, the gateway starts and refuses every request that needs a
+# permission until rows are added.
 authorization:
   enabled: ${AUTHORIZATION_ENABLED:true}
   refresh-interval: ${PERMISSIONS_REFRESH_INTERVAL:5m}
