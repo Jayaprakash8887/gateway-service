@@ -26,7 +26,7 @@ spring:
           globalcors:
             cors-configurations:
               '[/**]':
-                allowedOrigins: ${ALLOWED_ORIGINS:http://localhost:3000,http://workflow.mdtlabs.org}
+                allowedOrigins: ${ALLOWED_ORIGINS:http://localhost:3000}
                 allowedMethods:
                   - GET
                   - POST
@@ -56,13 +56,13 @@ management:
 logging:
   level:
     org.springframework.cloud.gateway: INFO
-    org.mdl.smartcare.gateway.security: INFO
+    org.openphc.cce.gateway.security: INFO
 
 jwt:
-  issuer: ${JWT_ISSUER:https://keycloak.mdtlabs.org/realms/smartcare}
-  audience: ${JWT_AUDIENCE:account}
+  issuer: ${JWT_ISSUER:http://localhost:8080/auth/realms/cce}
+  audience: ${JWT_AUDIENCE:cce-gateway}
   # Where the caller's roles are in the token. By default the client roles of the client the role
-  # sync keeps in line with api_permissions (keycloak.role-sync.roles-client, i.e. gateway-service).
+  # sync keeps in line with api_permissions (keycloak.role-sync.roles-client, i.e. cce-gateway).
   roles-claim-path: ${JWT_ROLES_CLAIM_PATH:resource_access.${keycloak.role-sync.roles-client}.roles}
 
 
@@ -89,17 +89,17 @@ keycloak:
     realm: ${KEYCLOAK_REALM:cce}
     client-id: ${KEYCLOAK_ROLE_SYNC_CLIENT_ID:gateway-role-sync}
     client-secret: ${KEYCLOAK_ROLE_SYNC_CLIENT_SECRET:}
-    roles-client: ${KEYCLOAK_ROLES_CLIENT_ID:gateway-service}
+    roles-client: ${KEYCLOAK_ROLES_CLIENT_ID:cce-gateway}
 
 # Inbound HTTP Basic authentication support.
 # When enabled, the gateway exchanges Basic credentials for a Keycloak token
 # (OAuth2 resource-owner-password grant) before running the JWT pipeline.
 # Use a DEDICATED confidential client (openhim-basic) with "Direct Access Grants"
 # enabled and Standard Flow / Service Accounts disabled -- do NOT reuse the
-# gateway-service client. token-uri MUST target the same realm as jwt.issuer,
+# cce-gateway client. token-uri MUST target the same realm as jwt.issuer,
 # and client-secret MUST be injected as a real secret (never committed).
 basic-auth:
   enabled: ${BASIC_AUTH_ENABLED:false}
-  token-uri: ${BASIC_AUTH_TOKEN_URI:https://keycloak.mdtlabs.org/realms/smartcare/protocol/openid-connect/token}
+  token-uri: ${BASIC_AUTH_TOKEN_URI:http://localhost:8080/auth/realms/cce/protocol/openid-connect/token}
   client-id: ${BASIC_AUTH_CLIENT_ID:openhim-basic}
   client-secret: ${BASIC_AUTH_CLIENT_SECRET:}

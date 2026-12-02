@@ -1,8 +1,3 @@
-# Read Me First
-The following was discovered as part of building this project:
-
-* The original package name 'org.mdl.smartcare.gateway-service' is invalid and this project uses 'org.mdl.smartcare.gateway_service' instead.
-
 # Getting Started
 
 ### Reference Documentation

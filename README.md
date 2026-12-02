@@ -83,8 +83,8 @@ The service is configured via `src/main/resources/application.yml`:
 
 A route with the `JwtValidationFilter` lets a request through only when one of the caller's roles is
 a permission that allows the request's HTTP method and path. The roles are read from the token claim
-`JWT_ROLES_CLAIM_PATH`, by default `resource_access.gateway-service.roles`: the caller's client roles
-of `gateway-service` (the client named by `KEYCLOAK_ROLES_CLIENT_ID`), which the role sync below keeps
+`JWT_ROLES_CLAIM_PATH`, by default `resource_access.cce-gateway.roles`: the caller's client roles
+of `cce-gateway` (the client named by `KEYCLOAK_ROLES_CLIENT_ID`), which the role sync below keeps
 in line with the permissions.
 
 The permissions are rows of the `api_permissions` table:
@@ -118,7 +118,7 @@ permissions are then not loaded.
 ### Keycloak roles
 
 A permission only works for a user who has a Keycloak role with the same name: a client role of the
-`gateway-service` client. With the role sync on, the gateway keeps these roles the same as the
+`cce-gateway` client. With the role sync on, the gateway keeps these roles the same as the
 permission names in `api_permissions`. So a new permission can be given to users right after its row
 is added, and a removed one disappears from Keycloak.
 
@@ -126,7 +126,7 @@ is added, and a removed one disappears from Keycloak.
   it reads the client's roles from Keycloak. Otherwise it does not call Keycloak.
 - It creates the roles that are missing, and updates a role's description when it changed. The
   description lists the permission's HTTP methods and paths, e.g. `GET /v1/insights/**`.
-- It deletes every client role of `gateway-service` whose name has no rows left in
+- It deletes every client role of `cce-gateway` whose name has no rows left in
   `api_permissions`, however the role was created (by the sync, the realm import or by hand).
   Keycloak then removes the role from **every user and group that has it**, and adding the row back
   later creates a new, empty role: the users have to be given it again. Emptying the whole table
@@ -141,7 +141,7 @@ is added, and a removed one disappears from Keycloak.
 | `KEYCLOAK_REALM` | `cce` | The realm of the roles and of the service account |
 | `KEYCLOAK_ROLE_SYNC_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
 | `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | _(empty)_ | That client's secret. While it is empty, the sync stays off and the gateway logs a warning at startup. |
-| `KEYCLOAK_ROLES_CLIENT_ID` | `gateway-service` | The client that holds the roles |
+| `KEYCLOAK_ROLES_CLIENT_ID` | `cce-gateway` | The client that holds the roles |
 
 The client the gateway logs in as needs, in the same realm:
 
@@ -162,7 +162,7 @@ Protected routes (those with the `JwtValidationFilter`) accept two kinds of cred
   JWT-protected routes.
 
   **Keycloak setup.** Create a **dedicated** client for this flow — do not reuse the
-  `gateway-service` client. Configure it as:
+  `cce-gateway` client. Configure it as:
 
   - Client ID: `openhim-basic`
   - Access type: **confidential** (generates a client secret)
@@ -172,14 +172,14 @@ Protected routes (those with the `JwtValidationFilter`) accept two kinds of cred
   Then create the OpenHIM service user in the realm and assign it the `EMITTER_INBOUND_WRITE`
   client role. The resource-owner-password grant validates the user's credentials; the dedicated
   client + secret authenticate the gateway itself. Keeping this capability isolated to
-  `openhim-basic` means the bearer-only `gateway-service` client keeps its tighter posture.
+  `openhim-basic` means the bearer-only `cce-gateway` client keeps its tighter posture.
 
   Enable it with these environment variables:
 
   | Variable | Default | Notes |
   | --- | --- | --- |
   | `BASIC_AUTH_ENABLED` | `false` | Set `true` to accept Basic auth |
-  | `BASIC_AUTH_TOKEN_URI` | `https://keycloak.mdtlabs.org/realms/smartcare/protocol/openid-connect/token` | Must target the same realm as `JWT_ISSUER` |
+  | `BASIC_AUTH_TOKEN_URI` | `http://localhost:8080/auth/realms/cce/protocol/openid-connect/token` | Must target the same realm as `JWT_ISSUER` |
   | `BASIC_AUTH_CLIENT_ID` | `openhim-basic` | Dedicated confidential client with **Direct Access Grants** enabled |
   | `BASIC_AUTH_CLIENT_SECRET` | _(empty)_ | The `openhim-basic` client secret — inject as a real secret, never commit |
 
