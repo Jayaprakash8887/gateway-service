@@ -88,7 +88,7 @@ token checks (401), then permission checks (403), then forward. Answer 401 or 40
 | --- | --- | --- |
 | `sonarqube.yml` | Pull requests; pushes to `main` and `release-*` | Build, tests, SonarQube analysis (check "Build and analyze") |
 | `BuildAndPushGHCR.yml` | Push to `main` | Image `ghcr.io/openphc/gateway-service:latest` and `:vN`, then starts the deploy workflow in deploy-scripts |
-| `BuildAndPushGHCR-release-1.1.0.yml` | Push to `release-1.1.0` | Image `:release-1.1.0-latest` and `:release-1.1.0-vN`; no deploy |
+| `BuildAndPushGHCR-release-2.1.0.yml` | Push to `release-2.1.0` | Image `:release-2.1.0-latest` and `:release-2.1.0-vN`; no deploy |
 | `mirror-to-gitlab.yml` | Every push, and branch or tag delete | Mirrors the repository to the Rwanda MoH GitLab |
 </content>
 </invoke>
