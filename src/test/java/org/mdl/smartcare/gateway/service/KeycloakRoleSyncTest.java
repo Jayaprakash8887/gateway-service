@@ -9,9 +9,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,8 @@ class KeycloakRoleSyncTest {
 
   /** The client roles of gateway-service in the fake Keycloak: name to description. */
   private final Map<String, String> roles = Collections.synchronizedMap(new LinkedHashMap<>());
+  /** Roles carrying the sync's mark (attribute managed-by=gateway-role-sync). */
+  private final Set<String> marked = Collections.synchronizedSet(new HashSet<>());
   /** The admin calls the fake Keycloak got, as "METHOD path" (the token call is left out). */
   private final List<String> calls = Collections.synchronizedList(new ArrayList<>());
   private volatile boolean keycloakDown;
@@ -53,7 +57,8 @@ class KeycloakRoleSyncTest {
                 "cce",
                 "gateway-role-sync",
                 "secret",
-                "gateway-service"));
+                "gateway-service",
+                false));
   }
 
   @AfterEach
@@ -113,7 +118,7 @@ class KeycloakRoleSyncTest {
 
   @Test
   void aMissingRolesClientIsLoggedNotThrown() {
-    new KeycloakRoleSync(keycloak, "cce", "no-such-client").sync(permissions("A", "GET /a"));
+    new KeycloakRoleSync(keycloak, "cce", "no-such-client", false).sync(permissions("A", "GET /a"));
 
     assertThat(roles).isEmpty();
   }
@@ -133,8 +138,52 @@ class KeycloakRoleSyncTest {
         .containsEntry("A", "GET /a, POST /b");
   }
 
+  @Test
+  void theRolesItCreatesAreMarked() {
+    roles.put("BY_HAND", "GET /h");
+
+    sync().sync(permissions("BY_HAND", "GET /h", "A", "GET /a"));
+
+    assertThat(marked).containsExactly("A");
+  }
+
+  @Test
+  void aRemovedPermissionKeepsItsRoleByDefault() {
+    KeycloakRoleSync sync = sync();
+    sync.sync(permissions("A", "GET /a", "B", "GET /b"));
+
+    sync.sync(permissions("A", "GET /a"));
+
+    assertThat(roles).containsKeys("A", "B");
+    assertThat(calls).noneMatch(c -> c.startsWith("DELETE"));
+  }
+
+  @Test
+  void withDeleteRemovedOnlyTheRolesItCreatedAreDeleted() {
+    roles.put("BY_HAND", "made in the admin console");
+    KeycloakRoleSync sync = new KeycloakRoleSync(keycloak, "cce", "gateway-service", true);
+    sync.sync(permissions("A", "GET /a", "B", "GET /b"));
+
+    sync.sync(permissions("A", "GET /a"));
+
+    assertThat(roles).containsOnlyKeys("A", "BY_HAND");
+    assertThat(calls).containsOnlyOnce("DELETE " + ROLES + "/B");
+  }
+
+  @Test
+  void noPermissionsIsNeverSynced() {
+    KeycloakRoleSync sync = new KeycloakRoleSync(keycloak, "cce", "gateway-service", true);
+    sync.sync(permissions("A", "GET /a"));
+    calls.clear();
+
+    sync.sync(Map.of());
+
+    assertThat(roles).containsKey("A");
+    assertThat(calls).isEmpty();
+  }
+
   private KeycloakRoleSync sync() {
-    return new KeycloakRoleSync(keycloak, "cce", "gateway-service");
+    return new KeycloakRoleSync(keycloak, "cce", "gateway-service", false);
   }
 
   /** Pairs of permission name and "METHOD uri", one rule each. */
@@ -180,12 +229,19 @@ class KeycloakRoleSyncTest {
     } else if (method.equals("POST") && path.equals(ROLES)) {
       JsonNode role = JSON.readTree(exchange.getRequestBody());
       roles.put(role.get("name").asString(), role.get("description").asString());
+      if (role.path("attributes").path("managed-by").toString().contains("gateway-role-sync")) {
+        marked.add(role.get("name").asString());
+      }
       exchange.getResponseHeaders().add("Location", "http://localhost" + ROLES + "/" + role.get("name").asString());
       respond(exchange, 201, "");
     } else if (path.startsWith(ROLES + "/")) {
       String name = path.substring(ROLES.length() + 1);
       if (method.equals("GET")) {
         respond(exchange, 200, role(name, roles.get(name)));
+      } else if (method.equals("DELETE")) {
+        roles.remove(name);
+        marked.remove(name);
+        respond(exchange, 204, "");
       } else {
         roles.put(name, JSON.readTree(exchange.getRequestBody()).get("description").asString());
         respond(exchange, 204, "");
@@ -195,8 +251,12 @@ class KeycloakRoleSyncTest {
     }
   }
 
-  private static String role(String name, String description) {
-    return JSON.writeValueAsString(Map.of("name", name, "description", description, "clientRole", true));
+  private String role(String name, String description) {
+    Map<String, Object> role = new LinkedHashMap<>(Map.of("name", name, "description", description, "clientRole", true));
+    if (marked.contains(name)) {
+      role.put("attributes", Map.of("managed-by", List.of("gateway-role-sync")));
+    }
+    return JSON.writeValueAsString(role);
   }
 
   private static void respond(HttpExchange exchange, int status, String body) throws IOException {
