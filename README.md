@@ -81,9 +81,11 @@ The service is configured via `src/main/resources/application.yml`:
 
 ## Permissions
 
-A route with the `JwtValidationFilter` lets a request through only when one of the caller's roles
-(from the token claim `jwt.roles-claim-path`) is a permission that allows the request's HTTP method
-and path.
+A route with the `JwtValidationFilter` lets a request through only when one of the caller's roles is
+a permission that allows the request's HTTP method and path. The roles are read from the token claim
+`JWT_ROLES_CLAIM_PATH`, by default `resource_access.gateway-service.roles`: the caller's client roles
+of `gateway-service` (the client named by `KEYCLOAK_ROLES_CLIENT_ID`), which the role sync below keeps
+in line with the permissions.
 
 The permissions are rows of the `api_permissions` table:
 

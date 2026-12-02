@@ -61,7 +61,9 @@ logging:
 jwt:
   issuer: ${JWT_ISSUER:https://keycloak.mdtlabs.org/realms/smartcare}
   audience: ${JWT_AUDIENCE:account}
-  roles-claim-path: ${JWT_ROLES_CLAIM_PATH:realm_access.roles}
+  # Where the caller's roles are in the token. By default the client roles of the client the role
+  # sync keeps in line with api_permissions (keycloak.role-sync.roles-client, i.e. gateway-service).
+  roles-claim-path: ${JWT_ROLES_CLAIM_PATH:resource_access.${keycloak.role-sync.roles-client}.roles}
 
 
 # Permission checks. The permissions come from the api_permissions table: loaded at startup and

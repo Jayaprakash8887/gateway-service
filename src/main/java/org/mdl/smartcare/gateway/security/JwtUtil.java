@@ -39,7 +39,7 @@ public class JwtUtil {
   @Value("${jwt.audience:audience}")
   private String audience;
 
-  @Value("${jwt.roles-claim-path:realm_access.roles}")
+  @Value("${jwt.roles-claim-path:resource_access.gateway-service.roles}")
   private String rolesClaimPath;
 
   private static final Logger logger = LoggerFactory.getLogger(JwtUtil.class);
