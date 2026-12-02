@@ -19,8 +19,15 @@ class KeycloakRoleSyncConfigTest {
       new ApplicationContextRunner().withUserConfiguration(KeycloakRoleSyncConfig.class);
 
   @Test
-  void offByDefault() {
-    context.run(c -> assertThat(c).doesNotHaveBean(KeycloakRoleSync.class));
+  void onByDefault() {
+    context.run(c -> assertThat(c).hasNotFailed().hasSingleBean(KeycloakRoleSync.class));
+  }
+
+  @Test
+  void offWhenTurnedOff() {
+    context
+        .withPropertyValues("keycloak.role-sync.enabled=false")
+        .run(c -> assertThat(c).doesNotHaveBean(KeycloakRoleSync.class));
   }
 
   @Test

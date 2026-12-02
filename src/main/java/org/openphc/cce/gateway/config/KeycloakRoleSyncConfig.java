@@ -15,9 +15,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
-/** The Keycloak role sync. Only set up when {@code keycloak.role-sync.enabled} is true. */
+/**
+ * The Keycloak role sync. On unless {@code keycloak.role-sync.enabled} is false; without a client
+ * secret it stays inactive.
+ */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnBooleanProperty("keycloak.role-sync.enabled")
+@ConditionalOnBooleanProperty(name = "keycloak.role-sync.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(KeycloakRoleSyncProperties.class)
 public class KeycloakRoleSyncConfig {
 
@@ -36,7 +39,8 @@ public class KeycloakRoleSyncConfig {
   KeycloakRoleSync keycloakRoleSync(KeycloakRoleSyncProperties properties) {
     if (!StringUtils.hasText(properties.clientSecret())) {
       logger.warn(
-          "The Keycloak role sync is on, but KEYCLOAK_ROLE_SYNC_CLIENT_SECRET is empty: the Keycloak roles are not synced.");
+          "The Keycloak role sync is on, but KEYCLOAK_ROLE_SYNC_CLIENT_SECRET is empty: the Keycloak roles are not synced."
+              + " Set the secret, or KEYCLOAK_ROLE_SYNC_ENABLED=false.");
       return KeycloakRoleSync.off();
     }
     return new KeycloakRoleSync(newClient(properties), properties.realm(), properties.rolesClient());

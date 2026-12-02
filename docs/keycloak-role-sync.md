@@ -7,7 +7,9 @@ permission names in `api_permissions`:
 - A new permission becomes a role, so it can be given to users right away.
 - A removed permission's role is deleted.
 
-It is off by default (`KEYCLOAK_ROLE_SYNC_ENABLED=false`).
+It is on by default, but does nothing until it has a Keycloak client secret
+(`KEYCLOAK_ROLE_SYNC_CLIENT_SECRET`). Without the secret, the gateway logs a warning at startup.
+To turn it off, set `KEYCLOAK_ROLE_SYNC_ENABLED=false`.
 
 ## What it does
 
@@ -71,7 +73,6 @@ Nothing more is needed.
 ### 3. Turn it on in the gateway
 
 ```bash
-KEYCLOAK_ROLE_SYNC_ENABLED=true
 KEYCLOAK_SERVER_URL=http://keycloak:8080/auth
 KEYCLOAK_REALM=cce
 KEYCLOAK_ROLE_SYNC_CLIENT_ID=gateway-role-sync
@@ -79,8 +80,8 @@ KEYCLOAK_ROLE_SYNC_CLIENT_SECRET=<the client's secret>
 KEYCLOAK_ROLES_CLIENT_ID=cce-gateway
 ```
 
-If the sync is on but the secret is empty, the gateway still starts. It logs a warning and does not
-sync.
+The sync is on by default (`KEYCLOAK_ROLE_SYNC_ENABLED=true`). If the secret is empty, the gateway
+still starts. It logs a warning and does not sync.
 
 In deploy-scripts, steps 1 and 2 are done by `one-click-installer/lib/keycloak-gateway-role-sync.sh`
 (run by `06-seed.sh`), with the secret from Infisical (`GATEWAY_ROLE_SYNC_CLIENT_SECRET`). The
@@ -90,11 +91,11 @@ gateway manifest sets step 3.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `KEYCLOAK_ROLE_SYNC_ENABLED` | `false` | Turn the sync on |
+| `KEYCLOAK_ROLE_SYNC_ENABLED` | `true` | `false` turns the sync off |
 | `KEYCLOAK_SERVER_URL` | `http://localhost:8080/auth` | Keycloak's base address |
 | `KEYCLOAK_REALM` | `cce` | The realm of the roles and of the service account |
 | `KEYCLOAK_ROLE_SYNC_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
-| `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | empty | That client's secret |
+| `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | empty | That client's secret. Without it the sync does nothing. |
 | `KEYCLOAK_ROLES_CLIENT_ID` | `cce-gateway` | The client whose roles are kept the same as the permissions |
 
 `KEYCLOAK_ROLES_CLIENT_ID` also sets the default of `JWT_ROLES_CLAIM_PATH`

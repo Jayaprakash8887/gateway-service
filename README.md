@@ -6,7 +6,7 @@ The front door to the CCE services. Built on Spring Cloud Gateway, it:
 - checks the caller's Keycloak login (Bearer token, or Basic credentials it swaps for a token);
 - checks that the caller's role allows the request, using the permissions in the
   `api_permissions` table (read every 5 minutes);
-- optionally keeps the Keycloak roles the same as those permissions.
+- keeps the Keycloak roles the same as those permissions, once it has its Keycloak client secret.
 
 **Full documentation: [docs/](docs/README.md).**
 

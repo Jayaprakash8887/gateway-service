@@ -84,7 +84,7 @@ authorization:
 # roles view-clients and manage-clients. Without a client secret the sync stays off, with a warning.
 keycloak:
   role-sync:
-    enabled: ${KEYCLOAK_ROLE_SYNC_ENABLED:false}
+    enabled: ${KEYCLOAK_ROLE_SYNC_ENABLED:true}
     server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8080/auth}
     realm: ${KEYCLOAK_REALM:cce}
     client-id: ${KEYCLOAK_ROLE_SYNC_CLIENT_ID:gateway-role-sync}

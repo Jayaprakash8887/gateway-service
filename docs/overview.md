@@ -17,7 +17,8 @@ For each request it:
 Besides, in the background, it:
 
 - **reads the permissions** from the database at startup and every 5 minutes;
-- **keeps the Keycloak roles** the same as the permissions, if the role sync is on.
+- **keeps the Keycloak roles** the same as the permissions (the role sync: on by default, active once
+  its Keycloak client secret is set).
 
 ## A request, step by step
 
@@ -50,7 +51,7 @@ every 5 minutes (and right after startup)
    │
    ├─ replace the permissions in memory
    │
-   └─ role sync on, and permissions changed?
+   └─ role sync active (secret set), and permissions changed?
          └─ read the cce-gateway client roles in Keycloak
             create missing ones, update changed descriptions, delete extra ones
 ```

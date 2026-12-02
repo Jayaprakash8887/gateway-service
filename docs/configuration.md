@@ -87,11 +87,11 @@ See [Keycloak role sync](keycloak-role-sync.md).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `KEYCLOAK_ROLE_SYNC_ENABLED` | `false` | Keep the `cce-gateway` client roles the same as the permissions |
+| `KEYCLOAK_ROLE_SYNC_ENABLED` | `true` | Keep the `cce-gateway` client roles the same as the permissions. `false` turns it off. |
 | `KEYCLOAK_SERVER_URL` | `http://localhost:8080/auth` | Keycloak's base address |
 | `KEYCLOAK_REALM` | `cce` | The realm |
 | `KEYCLOAK_ROLE_SYNC_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
-| `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | empty | That client's secret. Without it the sync stays off. |
+| `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | empty | That client's secret. Without it the sync does nothing (a warning at startup). |
 | `KEYCLOAK_ROLES_CLIENT_ID` | `cce-gateway` | The client that holds the roles |
 
 ## Basic login
