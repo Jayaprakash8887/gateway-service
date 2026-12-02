@@ -98,9 +98,9 @@ gateway only reads it:
 
 - **At startup** it loads every row. If the table cannot be read, or is empty, the gateway does not
   start: without permissions it would refuse every request.
-- **Every `PERMISSIONS_REFRESH_INTERVAL`** (default `5m`) it loads them again. So a row added or
-  changed with SQL takes effect within that time, without a restart. If a refresh fails or finds no
-  rows, the gateway keeps the permissions it already has.
+- **Right after startup, and then every `PERMISSIONS_REFRESH_INTERVAL`** (default `5m`), it loads
+  them again. So a row added or changed with SQL takes effect within that time, without a restart. If
+  a refresh fails or finds no rows, the gateway keeps the permissions it already has.
 
 To add a permission:
 
@@ -111,6 +111,35 @@ VALUES ('EMITTER_INBOUND_WRITE', 'POST', '/v1/openhim-emitter-adaptor/**');
 
 `AUTHORIZATION_ENABLED=false` turns the permission check off; the token is still checked, and the
 permissions are then not loaded.
+
+### Keycloak roles
+
+A permission only works for a user who has a Keycloak role with the same name: a client role of the
+`gateway-service` client. With the role sync on, the gateway creates these roles itself, so a new
+permission can be given to users right after its row is added.
+
+- After each refresh, if the permissions changed since the last sync (or the gateway just started),
+  it reads the client's roles from Keycloak. Otherwise it does not call Keycloak.
+- It creates the roles that are missing, and updates a role's description when it changed. The
+  description lists the permission's HTTP methods and paths, e.g. `GET /v1/insights/**`.
+- It never deletes a role: that would take the role away from every user who has it. Remove an
+  unused role by hand.
+- If Keycloak cannot be reached or refuses, it logs the error and tries again on the next refresh.
+  The gateway keeps serving.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PERMISSION_SYNC_ENABLED` | `false` | Turns the role sync on |
+| `KEYCLOAK_SERVER_URL` | `http://localhost:8080/auth` | Keycloak's base URL |
+| `KEYCLOAK_REALM` | `cce` | The realm of the roles and of the service account |
+| `KEYCLOAK_ADMIN_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
+| `KEYCLOAK_ADMIN_CLIENT_SECRET` | _(empty)_ | That client's secret. The gateway does not start if the sync is on and this is empty. |
+| `KEYCLOAK_ROLES_CLIENT_ID` | `gateway-service` | The client that holds the roles |
+
+The client the gateway logs in as needs, in the same realm:
+
+- Client authentication on, and **Service accounts roles** on.
+- The service account roles `view-clients` and `manage-clients` of the `realm-management` client.
 
 ## Authentication
 

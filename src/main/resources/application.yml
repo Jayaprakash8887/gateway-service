@@ -70,6 +70,22 @@ authorization:
   enabled: ${AUTHORIZATION_ENABLED:true}
   refresh-interval: ${PERMISSIONS_REFRESH_INTERVAL:5m}
 
+# Keycloak roles for the permissions. When on, each permission name in api_permissions becomes a
+# client role of roles-client in Keycloak, so it can be given to users. The gateway checks right
+# after startup and after each refresh, and calls Keycloak only when the permissions changed: it
+# reads the client's roles, creates the missing ones and updates a changed description. It never
+# deletes a role. A failed attempt is tried again on the next refresh.
+# The gateway logs in as the service account of client-id. That account needs the realm-management
+# roles view-clients and manage-clients.
+keycloak:
+  role-sync:
+    enabled: ${PERMISSION_SYNC_ENABLED:false}
+    server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8080/auth}
+    realm: ${KEYCLOAK_REALM:cce}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:gateway-role-sync}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    roles-client: ${KEYCLOAK_ROLES_CLIENT_ID:gateway-service}
+
 # Inbound HTTP Basic authentication support.
 # When enabled, the gateway exchanges Basic credentials for a Keycloak token
 # (OAuth2 resource-owner-password grant) before running the JWT pipeline.

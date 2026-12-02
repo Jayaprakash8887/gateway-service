@@ -12,6 +12,7 @@ import org.mdl.smartcare.gateway.repository.ApiPermissionRepository;
 import org.mdl.smartcare.gateway.security.PermissionConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -21,8 +22,10 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li>At startup it loads them before the gateway serves requests. If they cannot be read, or the
  *       table is empty, the gateway does not start: without permissions it would deny every request.
- *   <li>Every {@code authorization.refresh-interval} (default 5 minutes) it loads them again. A
- *       failed or empty read keeps the permissions it already has.
+ *   <li>Right after startup, and then every {@code authorization.refresh-interval} (default 5
+ *       minutes), it loads them again. A failed or empty read keeps the permissions it already has.
+ *   <li>After each refresh it hands the permissions to the {@link KeycloakRoleSync}, when that is on
+ *       ({@code keycloak.role-sync.enabled}), so each permission is a role in Keycloak.
  * </ul>
  *
  * <p>When authorization is off ({@code authorization.enabled=false}) nothing is loaded.
@@ -34,11 +37,15 @@ public class DatabasePermissionLoaderService {
 
   private final ApiPermissionRepository permissionRepository;
   private final PermissionConfig permissionConfig;
+  private final ObjectProvider<KeycloakRoleSync> keycloakRoleSync;
 
   public DatabasePermissionLoaderService(
-      ApiPermissionRepository permissionRepository, PermissionConfig permissionConfig) {
+      ApiPermissionRepository permissionRepository,
+      PermissionConfig permissionConfig,
+      ObjectProvider<KeycloakRoleSync> keycloakRoleSync) {
     this.permissionRepository = permissionRepository;
     this.permissionConfig = permissionConfig;
+    this.keycloakRoleSync = keycloakRoleSync;
   }
 
   @PostConstruct
@@ -56,9 +63,9 @@ public class DatabasePermissionLoaderService {
     logger.info("Loaded {} permission names from the database", mappings.size());
   }
 
-  @Scheduled(
-      fixedDelayString = "${authorization.refresh-interval:5m}",
-      initialDelayString = "${authorization.refresh-interval:5m}")
+  // No initial delay: the first refresh runs right after startup, so the Keycloak roles are synced
+  // without holding up the startup.
+  @Scheduled(fixedDelayString = "${authorization.refresh-interval:5m}")
   void refresh() {
     if (!permissionConfig.isEnabled()) {
       return;
@@ -71,6 +78,7 @@ public class DatabasePermissionLoaderService {
       }
       permissionConfig.setPermissionMappings(mappings);
       logger.debug("Refreshed {} permission names from the database", mappings.size());
+      keycloakRoleSync.ifAvailable(sync -> sync.sync(mappings));
     } catch (RuntimeException e) {
       logger.error("Failed to refresh permissions; keeping the permissions already loaded", e);
     }

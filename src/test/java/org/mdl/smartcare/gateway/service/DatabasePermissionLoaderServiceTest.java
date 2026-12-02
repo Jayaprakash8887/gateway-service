@@ -13,11 +13,14 @@ import org.mdl.smartcare.gateway.repository.ApiPermissionRepository;
 import org.mdl.smartcare.gateway.security.PermissionConfig;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 @ExtendWith(MockitoExtension.class)
 class DatabasePermissionLoaderServiceTest {
 
   @Mock private ApiPermissionRepository repository;
+  @Mock private KeycloakRoleSync keycloakRoleSync;
 
   private PermissionConfig permissionConfig;
   private DatabasePermissionLoaderService loader;
@@ -26,7 +29,7 @@ class DatabasePermissionLoaderServiceTest {
   void setUp() {
     permissionConfig = new PermissionConfig();
     permissionConfig.setEnabled(true);
-    loader = new DatabasePermissionLoaderService(repository, permissionConfig);
+    loader = new DatabasePermissionLoaderService(repository, permissionConfig, noKeycloakRoleSync());
   }
 
   @Test
@@ -97,6 +100,37 @@ class DatabasePermissionLoaderServiceTest {
   }
 
   @Test
+  void refreshHandsThePermissionsToTheKeycloakRoleSync() {
+    loader = new DatabasePermissionLoaderService(repository, permissionConfig, provider(keycloakRoleSync));
+    when(repository.findAllOrdered()).thenReturn(rows());
+
+    loader.refresh();
+
+    verify(keycloakRoleSync).sync(permissionConfig.getPermissionMappings());
+  }
+
+  @Test
+  void aFailedOrEmptyRefreshDoesNotTouchKeycloak() {
+    loader = new DatabasePermissionLoaderService(repository, permissionConfig, provider(keycloakRoleSync));
+    when(repository.findAllOrdered()).thenReturn(List.of()).thenThrow(new RuntimeException("database down"));
+
+    loader.refresh();
+    loader.refresh();
+
+    verifyNoInteractions(keycloakRoleSync);
+  }
+
+  @Test
+  void startupDoesNotWaitForKeycloak() {
+    loader = new DatabasePermissionLoaderService(repository, permissionConfig, provider(keycloakRoleSync));
+    when(repository.findAllOrdered()).thenReturn(rows());
+
+    loader.loadAtStartup();
+
+    verifyNoInteractions(keycloakRoleSync);
+  }
+
+  @Test
   void rowsAreGroupedByPermissionNameWithMethodAndUriKept() {
     Map<String, List<PermissionConfig.PermissionRule>> mappings = loader.convertToPermissionMappings(rows());
 
@@ -108,6 +142,14 @@ class DatabasePermissionLoaderServiceTest {
     assertEquals("/admin/users", userRead.get(1).getUri());
     assertEquals("POST", mappings.get("USER_WRITE").get(0).getMethod());
     assertEquals(Map.of(), loader.convertToPermissionMappings(List.of()));
+  }
+
+  private static ObjectProvider<KeycloakRoleSync> noKeycloakRoleSync() {
+    return new StaticListableBeanFactory().getBeanProvider(KeycloakRoleSync.class);
+  }
+
+  private static ObjectProvider<KeycloakRoleSync> provider(KeycloakRoleSync sync) {
+    return new StaticListableBeanFactory(Map.of("keycloakRoleSync", sync)).getBeanProvider(KeycloakRoleSync.class);
   }
 
   private static List<ApiPermission> rows() {
