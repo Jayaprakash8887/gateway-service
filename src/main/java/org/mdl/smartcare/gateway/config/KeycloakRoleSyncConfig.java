@@ -7,6 +7,8 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.jackson3.JacksonProvider3;
 import org.mdl.smartcare.gateway.service.KeycloakRoleSync;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -19,27 +21,29 @@ import org.springframework.util.StringUtils;
 @EnableConfigurationProperties(KeycloakRoleSyncProperties.class)
 public class KeycloakRoleSyncConfig {
 
+  private static final Logger logger = LoggerFactory.getLogger(KeycloakRoleSyncConfig.class);
+
   // The sync runs on the same thread as the permission refresh, so a Keycloak that does not answer
   // must not hold that thread.
   private static final int CONNECT_TIMEOUT_SECONDS = 5;
   private static final int READ_TIMEOUT_SECONDS = 30;
 
-  @Bean(destroyMethod = "close")
-  Keycloak keycloakRoleSyncClient(KeycloakRoleSyncProperties properties) {
-    return newClient(properties);
-  }
-
+  /**
+   * The role sync. Without a client secret it stays off (with a warning) rather than stopping the
+   * gateway: a deployment may turn the sync on before its secret exists.
+   */
   @Bean
-  KeycloakRoleSync keycloakRoleSync(Keycloak keycloakRoleSyncClient, KeycloakRoleSyncProperties properties) {
-    return new KeycloakRoleSync(keycloakRoleSyncClient, properties.realm(), properties.rolesClient());
+  KeycloakRoleSync keycloakRoleSync(KeycloakRoleSyncProperties properties) {
+    if (!StringUtils.hasText(properties.clientSecret())) {
+      logger.warn(
+          "The Keycloak role sync is on, but KEYCLOAK_ROLE_SYNC_CLIENT_SECRET is empty: the Keycloak roles are not synced.");
+      return KeycloakRoleSync.off();
+    }
+    return new KeycloakRoleSync(newClient(properties), properties.realm(), properties.rolesClient());
   }
 
   /** A Keycloak admin client that logs in as the service account of {@code client-id}. */
   public static Keycloak newClient(KeycloakRoleSyncProperties properties) {
-    if (!StringUtils.hasText(properties.clientSecret())) {
-      throw new IllegalStateException(
-          "keycloak.role-sync is on but keycloak.role-sync.client-secret (KEYCLOAK_ADMIN_CLIENT_SECRET) is empty.");
-    }
     return KeycloakBuilder.builder()
         .serverUrl(properties.serverUrl())
         .realm(properties.realm())

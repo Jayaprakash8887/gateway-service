@@ -33,7 +33,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Called only from the permission refresh, which runs on one thread.
  */
-public class KeycloakRoleSync {
+public class KeycloakRoleSync implements AutoCloseable {
 
   private static final Logger logger = LoggerFactory.getLogger(KeycloakRoleSync.class);
 
@@ -53,8 +53,16 @@ public class KeycloakRoleSync {
     this.rolesClient = rolesClient;
   }
 
+  /** A role sync that does nothing: used when the sync is on but has no client secret. */
+  public static KeycloakRoleSync off() {
+    return new KeycloakRoleSync(null, null, null);
+  }
+
   /** Brings Keycloak's roles in line with {@code permissions} (permission name to its rules). */
   public void sync(Map<String, List<PermissionRule>> permissions) {
+    if (keycloak == null) {
+      return;
+    }
     Map<String, String> wanted = rolesFor(permissions);
     if (wanted.equals(synced)) {
       return;
@@ -91,6 +99,13 @@ public class KeycloakRoleSync {
     } catch (RuntimeException e) {
       logger.error(
           "Could not update the Keycloak roles of {}; trying again on the next refresh", rolesClient, e);
+    }
+  }
+
+  @Override
+  public void close() {
+    if (keycloak != null) {
+      keycloak.close();
     }
   }
 

@@ -76,14 +76,14 @@ authorization:
 # reads the client's roles, creates the missing ones and updates a changed description. It never
 # deletes a role. A failed attempt is tried again on the next refresh.
 # The gateway logs in as the service account of client-id. That account needs the realm-management
-# roles view-clients and manage-clients.
+# roles view-clients and manage-clients. Without a client secret the sync stays off, with a warning.
 keycloak:
   role-sync:
-    enabled: ${PERMISSION_SYNC_ENABLED:false}
+    enabled: ${KEYCLOAK_ROLE_SYNC_ENABLED:false}
     server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8080/auth}
     realm: ${KEYCLOAK_REALM:cce}
-    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:gateway-role-sync}
-    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    client-id: ${KEYCLOAK_ROLE_SYNC_CLIENT_ID:gateway-role-sync}
+    client-secret: ${KEYCLOAK_ROLE_SYNC_CLIENT_SECRET:}
     roles-client: ${KEYCLOAK_ROLES_CLIENT_ID:gateway-service}
 
 # Inbound HTTP Basic authentication support.

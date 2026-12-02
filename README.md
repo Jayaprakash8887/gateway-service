@@ -129,11 +129,11 @@ permission can be given to users right after its row is added.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `PERMISSION_SYNC_ENABLED` | `false` | Turns the role sync on |
+| `KEYCLOAK_ROLE_SYNC_ENABLED` | `false` | Turns the role sync on |
 | `KEYCLOAK_SERVER_URL` | `http://localhost:8080/auth` | Keycloak's base URL |
 | `KEYCLOAK_REALM` | `cce` | The realm of the roles and of the service account |
-| `KEYCLOAK_ADMIN_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
-| `KEYCLOAK_ADMIN_CLIENT_SECRET` | _(empty)_ | That client's secret. The gateway does not start if the sync is on and this is empty. |
+| `KEYCLOAK_ROLE_SYNC_CLIENT_ID` | `gateway-role-sync` | The client the gateway logs in as |
+| `KEYCLOAK_ROLE_SYNC_CLIENT_SECRET` | _(empty)_ | That client's secret. While it is empty, the sync stays off and the gateway logs a warning at startup. |
 | `KEYCLOAK_ROLES_CLIENT_ID` | `gateway-service` | The client that holds the roles |
 
 The client the gateway logs in as needs, in the same realm:
