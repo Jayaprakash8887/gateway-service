@@ -121,7 +121,7 @@ Do not route a service's own `/actuator` through the gateway: it would be open.
 | 401 | `Basic authentication is not enabled` | Basic header, but `BASIC_AUTH_ENABLED=false` |
 | 401 | `Failed to exchange Basic credentials for a token: ...` | Keycloak refused the user or the client |
 | 403 | `Access denied: Insufficient permissions` | Valid token, but no role allows this method and path |
-| 5xx | the error | The login and permission were fine, but the service behind the route failed or cannot be reached. This is the same for a Bearer token and for Basic login. |
+| 5xx | `Internal server error`, or the standard text such as `Gateway Timeout` | The login and permission were fine, but the service behind the route failed or cannot be reached. This is the same for a Bearer token and for Basic login. The answer has an `errorId`; see [Operations → 5xx answers](operations.md#5xx-answers). |
 
 Example body:
 

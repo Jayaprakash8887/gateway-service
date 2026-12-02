@@ -70,6 +70,7 @@ The gateway logs to the console. Useful lines:
 | `Authorization granted: ...` / `Authorization denied: ...` | A request's permission check |
 | `Error validating token` | A token check failed; the cause follows |
 | `Keycloak token exchange failed for user '<name>'` | Basic login: Keycloak refused |
+| `Request failed [errorId=<id>]` | A 5xx answer; the full error follows. The caller got the same id. |
 | `Keycloak roles of cce-gateway checked against ...` | A role sync finished |
 | `Could not update the Keycloak roles of cce-gateway; ...` | A role sync failed; it will retry |
 
@@ -114,6 +115,23 @@ The token is valid, but no role allows this method and path.
    gateway.
 5. **`No permission mappings configured`?** The gateway has no permissions at all: the table is
    empty or cannot be read.
+
+### 5xx answers
+
+A 5xx answer does not show the internal error, because it can name hosts or addresses. It has an
+error id instead:
+
+```json
+{"message":"Internal server error","status":500,"errorId":"77998bff-9af8-4030-ae09-b84279f988b4"}
+```
+
+Search the gateway's log for that id. The line `Request failed [errorId=...]` is followed by the
+full error, for example a failed host lookup or a refused connection to the service behind the
+route.
+
+- An error that has its own status keeps it, with the standard text. Example: `504 Gateway Timeout`
+  when the service does not answer in time.
+- A 4xx answer from such an error has no error id; the log has a warning with the details.
 
 ### Basic login fails
 

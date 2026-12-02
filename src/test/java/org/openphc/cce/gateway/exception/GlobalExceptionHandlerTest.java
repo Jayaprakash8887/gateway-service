@@ -12,12 +12,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Unit tests for {@link GlobalExceptionHandler}.
  *
- * <p>Verifies the standardized error envelope: business and runtime exceptions map to 500 with the
- * message surfaced, and bean-validation failures map to 400 with per-field detail. These guard the
+ * <p>Verifies the standardized error envelope: business and runtime exceptions map to a generic 500
+ * with an error id (no internal message), errors with their own status keep it, and bean-validation
+ * failures map to 400 with per-field detail. These guard the
  * spec's "no information leakage / standardized error response" requirement at the unit level.
  */
 class GlobalExceptionHandlerTest {
@@ -30,32 +32,56 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void testHandleGatewayBusinessException_ShouldReturn500WithMessage() {
-    // Arrange
-    GatewayBusinessException ex = new GatewayBusinessException("invalid auth header");
+  void testHandleGatewayBusinessException_ShouldReturnGeneric500() {
+    ResponseEntity<Map<String, Object>> response =
+        handler.handleGatewayBusinessException(new GatewayBusinessException("invalid auth header"));
 
-    // Act
-    ResponseEntity<Map<String, Object>> response = handler.handleGatewayBusinessException(ex);
-
-    // Assert
     assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-    assertNotNull(response.getBody());
-    assertEquals("invalid auth header", response.getBody().get("message"));
-    assertEquals(HttpStatus.INTERNAL_SERVER_ERROR.value(), response.getBody().get("status"));
+    assertEquals("Internal server error", response.getBody().get("message"));
+    assertEquals(500, response.getBody().get("status"));
+    assertNotNull(response.getBody().get("errorId"));
   }
 
   @Test
-  void testHandleRuntimeException_ShouldReturn500WithMessage() {
-    // Arrange
-    RuntimeException ex = new RuntimeException("unexpected");
+  void testHandleRuntimeException_ShouldNotShowTheInternalMessage() {
+    // e.g. a failed host lookup for the service behind a route
+    ResponseEntity<Map<String, Object>> response =
+        handler.handleRuntimeException(new RuntimeException("Query failed with SERVFAIL: emitter-is-down"));
 
-    // Act
-    ResponseEntity<Map<String, Object>> response = handler.handleRuntimeException(ex);
-
-    // Assert
     assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-    assertNotNull(response.getBody());
-    assertEquals("unexpected", response.getBody().get("message"));
+    assertEquals("Internal server error", response.getBody().get("message"));
+    assertFalse(response.getBody().toString().contains("SERVFAIL"));
+    assertNotNull(response.getBody().get("errorId"));
+  }
+
+  @Test
+  void testHandleRuntimeException_GivesEachErrorItsOwnId() {
+    Object first = handler.handleRuntimeException(new RuntimeException("a")).getBody().get("errorId");
+    Object second = handler.handleRuntimeException(new RuntimeException("b")).getBody().get("errorId");
+
+    assertNotEquals(first, second);
+  }
+
+  @Test
+  void testHandleResponseStatusException_KeepsTheStatusWithTheStandardText() {
+    ResponseEntity<Map<String, Object>> response =
+        handler.handleResponseStatusException(
+            new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Response took longer than timeout: PT30S to collector:8080"));
+
+    assertEquals(HttpStatus.GATEWAY_TIMEOUT, response.getStatusCode());
+    assertEquals("Gateway Timeout", response.getBody().get("message"));
+    assertEquals(504, response.getBody().get("status"));
+    assertNotNull(response.getBody().get("errorId"));
+  }
+
+  @Test
+  void testHandleResponseStatusException_ClientErrorHasNoErrorId() {
+    ResponseEntity<Map<String, Object>> response =
+        handler.handleResponseStatusException(new ResponseStatusException(HttpStatus.NOT_FOUND, "no route for /x"));
+
+    assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    assertEquals("Not Found", response.getBody().get("message"));
+    assertNull(response.getBody().get("errorId"));
   }
 
   @Test
