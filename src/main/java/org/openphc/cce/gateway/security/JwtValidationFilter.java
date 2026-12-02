@@ -51,13 +51,17 @@ public class JwtValidationFilter extends AbstractGatewayFilterFactory<JwtValidat
           return handleUnauthorized(response, GatewayConstants.Messages.BASIC_AUTH_DISABLED);
         }
         String credentials = authHeader.substring(GatewayConstants.Headers.BASIC_PREFIX.length());
+        // Only a failed exchange is a 401. The error handler sits before flatMap, so an error from
+        // the service behind the route is passed on, as it is for a Bearer token.
         return basicAuthTokenService
             .exchangeForToken(credentials)
-            .flatMap(token -> validateAuthorizeAndForward(exchange, chain, token))
             .onErrorResume(
                 e ->
                     handleUnauthorized(
-                        response, GatewayConstants.Messages.TOKEN_EXCHANGE_FAILED + e.getMessage()));
+                            response,
+                            GatewayConstants.Messages.TOKEN_EXCHANGE_FAILED + e.getMessage())
+                        .then(Mono.empty()))
+            .flatMap(token -> validateAuthorizeAndForward(exchange, chain, token));
       }
 
       // Bearer auth: extract the token directly. A missing or non-Bearer header is a client error (401), not a

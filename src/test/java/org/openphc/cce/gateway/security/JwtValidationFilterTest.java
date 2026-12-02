@@ -287,4 +287,28 @@ class JwtValidationFilterTest {
     assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
     verify(chain, never()).filter(any());
   }
+
+  @Test
+  void testFilter_WhenBasicLoginWorksButTheServiceFails_ShouldPassTheErrorOnNotAnswer401() {
+    // Arrange — the login and the permission are fine; the service behind the route fails.
+    basicAuthConfig.setEnabled(true);
+    MockServerWebExchange exchange =
+        exchange(
+            MockServerHttpRequest.get("/admin/users")
+                .header(HttpHeaders.AUTHORIZATION, basicHeader("bob", "secret"))
+                .build());
+    when(basicAuthTokenService.exchangeForToken(any())).thenReturn(Mono.just("exchanged"));
+    when(jwtUtil.validateToken("exchanged")).thenReturn(true);
+    when(jwtUtil.extractPermissions("exchanged")).thenReturn(List.of("USER_READ"));
+    when(authorizationService.isAuthorized(anyList(), eq("GET"), eq("/admin/users")))
+        .thenReturn(true);
+    when(jwtUtil.extractUsername("exchanged")).thenReturn("bob");
+    RuntimeException downstream = new RuntimeException("Connection refused: collector");
+    when(chain.filter(any())).thenReturn(Mono.error(downstream));
+
+    // Act / Assert — the service's error reaches the gateway's error handling (5xx), as it does
+    // for a Bearer token; it is not turned into a 401 "Failed to exchange Basic credentials".
+    StepVerifier.create(filter.filter(exchange, chain)).expectErrorMatches(e -> e == downstream).verify();
+    assertNotEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+  }
 }
