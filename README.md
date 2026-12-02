@@ -116,19 +116,19 @@ permissions are then not loaded.
 ### Keycloak roles
 
 A permission only works for a user who has a Keycloak role with the same name: a client role of the
-`gateway-service` client. With the role sync on, the gateway creates these roles itself, so a new
-permission can be given to users right after its row is added.
+`gateway-service` client. With the role sync on, the gateway keeps these roles the same as the
+permission names in `api_permissions`. So a new permission can be given to users right after its row
+is added, and a removed one disappears from Keycloak.
 
 - After each refresh, if the permissions changed since the last sync (or the gateway just started),
   it reads the client's roles from Keycloak. Otherwise it does not call Keycloak.
 - It creates the roles that are missing, and updates a role's description when it changed. The
   description lists the permission's HTTP methods and paths, e.g. `GET /v1/insights/**`.
-- The roles it creates are marked with the attribute `managed-by` = `gateway-role-sync`.
-- It deletes a role it created once that permission name has no rows left in `api_permissions`.
-  Keycloak then
-  removes the role from **every user and group that has it**, and adding the row back later creates
-  a new, empty role: the users have to be given it again. Roles it did not create (from the realm
-  import or made by hand) are never deleted, and emptying the whole table deletes nothing.
+- It deletes every client role of `gateway-service` whose name has no rows left in
+  `api_permissions`, however the role was created (by the sync, the realm import or by hand).
+  Keycloak then removes the role from **every user and group that has it**, and adding the row back
+  later creates a new, empty role: the users have to be given it again. Emptying the whole table
+  deletes nothing.
 - If Keycloak cannot be reached or refuses, it logs the error and tries again on the next refresh.
   The gateway keeps serving.
 

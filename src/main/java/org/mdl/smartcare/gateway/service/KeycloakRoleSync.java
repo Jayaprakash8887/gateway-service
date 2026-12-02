@@ -17,7 +17,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Makes each permission name a client role in Keycloak, so it can be given to users.
+ * Keeps the client roles of {@code rolesClient} in Keycloak the same as the permission names in
+ * {@code api_permissions}, so each permission can be given to users.
  *
  * <p>The gateway checks a caller's client roles of {@code rolesClient} against the permissions in
  * {@code api_permissions}. A permission only works once Keycloak has a role with the same name.
@@ -26,12 +27,11 @@ import org.slf4j.LoggerFactory;
  *   <li>It calls Keycloak only when the permissions changed since the last successful sync (and once
  *       after startup). Otherwise it does nothing.
  *   <li>It then reads the client's roles, creates the missing ones, and updates a description that
- *       changed (the description lists the permission's HTTP methods and paths). The roles it
- *       creates carry the attribute {@value #MANAGED_BY} = {@value #MANAGED_BY_VALUE}.
- *   <li>It deletes the roles it created whose permission name has no rows left. Keycloak then takes
- *       the role away from every user and group that has it. Roles it did not create (realm import,
- *       made by hand) are never deleted. An empty table is never synced, so emptying the table
- *       deletes nothing.
+ *       changed (the description lists the permission's HTTP methods and paths).
+ *   <li>It deletes every client role whose name has no rows left, however the role was created
+ *       (by this sync, the realm import or by hand). Keycloak then takes the role away from every
+ *       user and group that has it. An empty table is never synced, so emptying the table deletes
+ *       nothing.
  *   <li>If Keycloak cannot be reached or refuses, it logs the error and tries again on the next
  *       refresh.
  * </ul>
@@ -44,11 +44,6 @@ public class KeycloakRoleSync implements AutoCloseable {
 
   // Keycloak's limit for a role description.
   static final int MAX_DESCRIPTION_LENGTH = 255;
-
-  /** The role attribute that marks a role this sync created; only such roles may be deleted. */
-  static final String MANAGED_BY = "managed-by";
-
-  static final String MANAGED_BY_VALUE = "gateway-role-sync";
 
   private final Keycloak keycloak;
   private final String realm;
@@ -70,7 +65,7 @@ public class KeycloakRoleSync implements AutoCloseable {
 
   /** Brings Keycloak's roles in line with {@code permissions} (permission name to its rules). */
   public void sync(Map<String, List<PermissionRule>> permissions) {
-    // No permissions is never synced: it would delete every role the sync created.
+    // No permissions is never synced: it would delete every role of the client.
     if (keycloak == null || permissions.isEmpty()) {
       return;
     }
@@ -80,7 +75,6 @@ public class KeycloakRoleSync implements AutoCloseable {
     }
     try {
       RolesResource roles = rolesResource();
-      // Full representations (not brief), so the attributes are included.
       Map<String, RoleRepresentation> existing =
           roles.list(false).stream().collect(toMap(RoleRepresentation::getName, Function.identity()));
       int created = 0;
@@ -90,9 +84,7 @@ public class KeycloakRoleSync implements AutoCloseable {
         String name = role.getKey();
         String description = role.getValue();
         if (!existing.containsKey(name)) {
-          RoleRepresentation newRole = new RoleRepresentation(name, description, false);
-          newRole.setAttributes(Map.of(MANAGED_BY, List.of(MANAGED_BY_VALUE)));
-          roles.create(newRole);
+          roles.create(new RoleRepresentation(name, description, false));
           logger.info("Created Keycloak role {}:{}", rolesClient, name);
           created++;
         } else if (!description.equals(Objects.toString(existing.get(name).getDescription(), ""))) {
@@ -104,10 +96,10 @@ public class KeycloakRoleSync implements AutoCloseable {
         }
       }
       for (RoleRepresentation role : existing.values()) {
-        if (!wanted.containsKey(role.getName()) && createdBySync(role)) {
+        if (!wanted.containsKey(role.getName())) {
           roles.deleteRole(role.getName());
           logger.info(
-              "Deleted Keycloak role {}:{}: its permission is no longer in api_permissions",
+              "Deleted Keycloak role {}:{}: it is not a permission in api_permissions",
               rolesClient,
               role.getName());
           deleted++;
@@ -132,11 +124,6 @@ public class KeycloakRoleSync implements AutoCloseable {
     if (keycloak != null) {
       keycloak.close();
     }
-  }
-
-  private static boolean createdBySync(RoleRepresentation role) {
-    Map<String, List<String>> attributes = role.getAttributes();
-    return attributes != null && attributes.getOrDefault(MANAGED_BY, List.of()).contains(MANAGED_BY_VALUE);
   }
 
   private RolesResource rolesResource() {

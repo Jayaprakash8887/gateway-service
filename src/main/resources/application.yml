@@ -71,14 +71,13 @@ authorization:
   enabled: ${AUTHORIZATION_ENABLED:true}
   refresh-interval: ${PERMISSIONS_REFRESH_INTERVAL:5m}
 
-# Keycloak roles for the permissions. When on, each permission name in api_permissions becomes a
-# client role of roles-client in Keycloak, so it can be given to users. The gateway checks right
-# after startup and after each refresh, and calls Keycloak only when the permissions changed: it
-# reads the client's roles, creates the missing ones and updates a changed description. The roles it
-# creates are marked (attribute managed-by=gateway-role-sync), and it deletes a marked role once its
-# permission has no rows left (Keycloak takes it away from every user who has it). Other roles are
-# never deleted, and emptying the table deletes nothing. A failed attempt is tried again on the next
-# refresh.
+# Keycloak roles for the permissions. When on, the client roles of roles-client in Keycloak are kept
+# the same as the permission names in api_permissions, so each permission can be given to users. The
+# gateway checks right after startup and after each refresh, and calls Keycloak only when the
+# permissions changed: it reads the client's roles, creates the missing ones, updates a changed
+# description, and deletes every client role whose name has no rows left, however it was created
+# (Keycloak takes it away from every user who has it). Emptying the table deletes nothing. A failed
+# attempt is tried again on the next refresh.
 # The gateway logs in as the service account of client-id. That account needs the realm-management
 # roles view-clients and manage-clients. Without a client secret the sync stays off, with a warning.
 keycloak:
